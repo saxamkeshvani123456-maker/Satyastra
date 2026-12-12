@@ -1,0 +1,39 @@
+﻿.document-tray { background:#f8f4f0ed; border:1px solid var(--edge); border-radius:.65rem; box-shadow:var(--relief); overflow:clip; transition:box-shadow .28s }
+.document-tray:focus-within,.granth[data-dragging=true] .document-tray { box-shadow:var(--relief),0 0 0 2px #51433820 }
+.document-empty { min-height:clamp(190px,28vh,320px); display:grid; align-content:center; justify-items:center; gap:.55rem; padding:.9rem; text-align:center }
+.document-empty h2 { font:400 1.7rem/1.15 var(--serif) }
+.document-empty p { font-size:.78rem }
+.document-stack { position:relative; width:3.15rem; height:3.8rem; margin:0 0 .6rem }
+.document-stack span { position:absolute; display:grid; place-items:center; inset:0; border:1px solid var(--edge); border-radius:.18rem; background:var(--paper); box-shadow:var(--relief); transition:transform .4s cubic-bezier(.2,.7,.25,1) }
+.document-stack span:first-child { transform:translate(-18%,1%) rotate(-12deg) }
+.document-stack span:nth-child(2) { transform:translate(18%,1%) rotate(12deg) }
+.document-stack svg { width:1.35rem; height:1.35rem; stroke-width:1.15 }
+.granth[data-dragging=true] .document-stack span:first-child { transform:translate(-33%,3%) rotate(-18deg) }
+.granth[data-dragging=true] .document-stack span:nth-child(2) { transform:translate(33%,3%) rotate(18deg) }
+.granth[data-dragging=true] .document-stack span:last-child { transform:translateY(-.22rem) }
+.pdf-reader { background:var(--paper); min-width:0; font-size:.8rem }
+.pdf-reader:fullscreen { display:flex; flex-direction:column }
+.pdf-reader:fullscreen .pdf-viewport { flex:1; height:auto }
+.pdf-tools,.pdf-tools form,.pdf-zoom,.pdf-thumbs { display:flex; align-items:center; gap:.15rem }
+.pdf-tools { padding:.2rem .35rem; border-bottom:1px solid var(--edge); flex-wrap:wrap }
+.pdf-zoom { flex-wrap:wrap; margin-left:auto }
+.pdf-tools button,.pdf-thumbs button { min-height:36px; min-width:34px; border-radius:.28rem; padding:.22rem .38rem }
+.pdf-tools svg { display:block; width:.92rem; height:.92rem; margin:auto }
+.pdf-tools button:is(:hover,[aria-pressed=true]):not(:disabled),.pdf-thumbs button:is(:hover,[aria-current=page]) { background:#e4dfda }
+.pdf-tools input { width:2.25rem; text-align:center; border:1px solid var(--edge); border-radius:.2rem; padding:.25rem; background:var(--paper) }
+.pdf-viewport { height:clamp(255px,39vh,540px); overflow:auto; background:#e4dfda; padding:12px; }
+.pdf-viewport .pdf-sheet { width:max-content; min-width:100%; text-align:center }
+.pdf-sheet canvas { display:block; height:auto; margin:auto; background:white; box-shadow:0 .35rem 1rem #51433829 }
+.pdf-sheet[data-render=ready] canvas { animation:paper-unfold .32s cubic-bezier(.2,.7,.25,1) }
+.pdf-sheet:not([data-render=ready]) canvas { visibility:hidden; height:0 }
+.pdf-sheet p { margin:1rem auto }
+.pdf-thumbs { justify-content:center; gap:.45rem; padding:.3rem; border-top:1px solid var(--edge) }
+.pdf-thumbs button { display:grid; gap:.2rem; place-items:center }
+.document-tray .image-file { border-top:none; border-bottom:1px solid var(--edge) }
+.document-report { padding-top:2.6rem; min-width:0 }
+.pdf-extracted p { white-space:pre-wrap; font-family:Arial,"Nirmala UI","Mangal",sans-serif }
+.pdf-extracted section { margin:.75rem 0 }
+@keyframes paper-unfold { from {clip-path:inset(0 0 18%); opacity:.65; translate:0 4px} to {clip-path:inset(0);opacity:1;translate:0 0} }
+@media (max-width:900px) { .document-report { padding-top:0 } }
+@media (max-width:580px) { .pdf-tools button { min-height:44px; min-width:42px } .pdf-zoom { margin-left:0 } }
+

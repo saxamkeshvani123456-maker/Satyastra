@@ -1,0 +1,25 @@
+services:
+  satyastra:
+    build: .
+    env_file:
+      - .env.production
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      PORT: "8000"
+    volumes:
+      - model-cache:/models
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    cpus: 2.0
+    mem_limit: 6g
+    pids_limit: 256
+    stop_grace_period: 245s
+    restart: unless-stopped
+
+volumes:
+  model-cache:

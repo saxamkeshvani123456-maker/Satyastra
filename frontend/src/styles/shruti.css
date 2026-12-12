@@ -1,0 +1,31 @@
+﻿.sound-tray { border:1px solid var(--edge); border-radius:.65rem; background:#f8f4f0ed; box-shadow:var(--relief); transition:box-shadow .24s; overflow:clip }
+.shruti[data-dragging=true] .sound-tray,.sound-tray:focus-within { box-shadow:var(--relief),0 0 0 2px #51433820 }
+.sound-empty,.capture { display:grid; justify-items:center; align-content:center; gap:.55rem; min-height:clamp(180px,25vh,320px); padding:1.2rem; text-align:center }
+.sound-empty svg { height:2.4rem; width:2.4rem; stroke-width:1.1 }
+.sound-empty h2 { font:400 1.7rem/1.1 var(--serif) }
+.sound-empty p { font-size:.8rem }
+.capture-time { font:400 2.8rem/1 var(--serif); font-variant-numeric:tabular-nums }
+.capture meter { width:min(65%,12rem); accent-color:var(--ink) }
+meter::-webkit-meter-optimum-value { background:var(--ink) }
+.audio-player { padding:.75rem .9rem; overflow-wrap:anywhere }
+.wave-seek { position:relative; display:grid; align-items:center; height:5rem; border-bottom:1px solid var(--edge); margin-bottom:.65rem }
+.wave-seek svg { width:100%; height:80%; position:absolute; pointer-events:none; stroke:var(--ink); stroke-width:1.4; animation:audio-reveal .52s ease-out both }
+.wave-seek input { position:relative; width:100%; margin:0; min-height:2rem; accent-color:var(--ink); opacity:.85 }
+.wave-seek:has(svg) input { opacity:.15 }
+.wave-seek:has(svg) input:is(:hover,:focus-visible) { opacity:1 }
+.audio-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.38rem .55rem; font-size:.83rem }
+.audio-controls input { width:4rem; accent-color:var(--ink) }
+.audio-controls select,.audio-round { color:inherit; border:1px solid var(--edge); border-radius:2rem; background:var(--paper); min-height:2.5rem; padding:.3rem .55rem }
+.audio-round { display:grid; place-items:center; width:2.5rem }
+.audio-round svg { width:1rem; height:1rem; transition:scale .2s }
+.audio-round:hover svg { scale:1.12 }
+.audio-time { font-variant-numeric:tabular-nums; flex:1; white-space:nowrap }
+.shruti-source { border-top:1px solid var(--edge); padding-top:.7rem }
+.shruti-source .audio-player { padding-inline:0 }
+.transcript { margin-top:1rem; border-top:1px solid var(--edge); padding-top:.7rem }
+.transcript p { white-space:pre-wrap; font-family:Arial,"Nirmala UI","Mangal",sans-serif }
+.transcript .spoken { background:#e4dfda }
+.scene .shruti[data-hidden=true] :is(.rotors img,.arc,.ribbons,.seal img,.analysis-track::before) { animation-play-state:paused }
+@keyframes audio-reveal { from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)} }
+@media (max-width:580px){ .audio-controls .audio-round,.audio-controls select { min-height:44px } .audio-controls .audio-round { width:44px } }
+

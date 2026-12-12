@@ -1,0 +1,29 @@
+﻿.image-tray { background:#f8f4f0ed; border:1px solid var(--edge); border-radius:.65rem; box-shadow:var(--relief); overflow:clip; transition:box-shadow .25s,translate .25s }
+.drishti-controls { margin-top:1.45rem }
+.image-stage { position:relative; display:grid; place-items:center; min-height:clamp(200px,27vh,350px); margin:.8rem; isolation:isolate; padding:1.15rem }
+.image-frame { position:absolute; inset:.22rem; pointer-events:none; transition:inset .28s ease; color:#918c87 }
+.image-frame i { position:absolute; width:.78rem; height:.78rem; border:solid currentColor; border-width:1px 0 0 1px }
+.image-frame i:nth-child(2) { right:0; rotate:90deg }
+.image-frame i:nth-child(3) { right:0; bottom:0; rotate:180deg }
+.image-frame i:nth-child(4) { bottom:0; rotate:270deg }
+.image-empty { text-align:center }
+.image-empty svg { width:1.6rem; height:1.6rem; stroke-width:1.35 }
+.image-empty h2 { font:400 1.65rem/1.15 var(--serif); margin:.5rem 0 }
+.image-empty p,.image-file,.image-feedback { font-size:.8rem; line-height:1.45 }
+.image-stage img { display:block; max-width:100%; max-height:clamp(200px,32vh,390px); object-fit:contain; animation:aperture .48s cubic-bezier(.2,.7,.25,1) }
+.image-file,.image-actions { padding:.45rem .9rem; border-top:1px solid var(--edge) }
+.image-file { display:flex; align-items:baseline; justify-content:space-between; gap:.65rem; overflow-wrap:anywhere }
+.image-file span { flex:none }
+.image-feedback:not(:empty) { margin:.35rem 0 }
+.drishti .image-tray:focus-within,.drishti[data-dragging=true] .image-tray { box-shadow:var(--relief),0 0 0 2px #51433820 }
+.drishti[data-dragging=true] .image-frame { inset:0; color:var(--ink) }
+.drishti[data-dragging=true] .image-tray { translate:0 -2px }
+.drishti .rotors { transition:rotate .6s ease,scale .5s ease }
+.drishti[data-dragging=true] .rotors { scale:1.045 }
+.ocr-source figure { margin:.8rem 0 1rem; padding:0; border:none }
+.ocr-image { display:table; position:relative; max-width:100% }
+.ocr-image img { display:block; max-width:100%; max-height:25vh }
+.ocr-image>span { position:absolute; border:2px solid #191816; box-shadow:0 0 0 1px #fffdfa }
+.ocr-text { white-space:pre-wrap; font-family:Arial,"Nirmala UI","Mangal",sans-serif }
+@keyframes aperture { from {clip-path:inset(48% 35% round .15rem); opacity:.35} to {clip-path:inset(0 round 0); opacity:1} }
+

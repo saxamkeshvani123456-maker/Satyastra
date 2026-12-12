@@ -1,0 +1,67 @@
+/* The original instrument frame stays fixed while its engraved rings turn. */
+.rotors, .rotors img { position: absolute; inset: 0; width: 100%; height: 100% }
+.rotors { opacity: .78 }
+.header nav { position: relative; isolation: isolate }
+.header nav .home { background: transparent; box-shadow: none }
+.header nav::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  top: 50%; left: 0; transform: translate(var(--left), -50%);
+  width: var(--width); height: var(--height); border-radius: 2rem;
+  background: linear-gradient(130deg,#eee8e2,#d6cfc8); box-shadow: var(--relief);
+}
+@media (min-width: 901px) and (min-aspect-ratio: 17/10) {
+  .scene#home { min-height: max(100svh, 47vw) }
+  .scene main { inset-block: 11% 13% }
+  .scene .instrument { width: min(46vw, 80vh) }
+  .scene .capabilities { margin-top: 2rem }
+  .scene .status { bottom: 6.5% }
+}
+@keyframes turn { to { transform: rotate(360deg) } }
+@keyframes drift { to { transform: translateY(-3px) } }
+@keyframes fold { to { transform: translate(2px,-2px) skewY(.45deg) } }
+@keyframes arrive { from { opacity: 0; translate: 0 6px } }
+@media (prefers-reduced-motion: no-preference) {
+  .scene[data-light=false] .rotors img { animation: turn 200s linear infinite }
+  .scene[data-light=false] .rotors .inner-ring { animation-duration: 130s; animation-direction: reverse }
+  .scene[data-light=false] .rotors .outer-ring { animation-duration: 165s }
+  .rotors { rotate: var(--bearing); transition: rotate 1.1s cubic-bezier(.2,.7,.2,1) }
+  .scene[data-light=false] .ribbons { animation: fold 7s ease-in-out infinite alternate }
+  .scene[data-light=false] .seal img { animation: drift 4.6s ease-in-out infinite alternate }
+  .scene .instrument { translate: var(--px,0px) var(--py,0px); transition: translate .38s ease-out }
+  .scene#home::before { inset: 0 -4px -3px; transform: translate(calc(var(--px,0px) * -.5),calc(var(--py,0px) * -.4)); transition: transform .6s ease-out }
+  .scene#home { overflow: clip }
+  .scene .start { transform: translate(var(--mx,0px),var(--my,0px)); transition: transform .2s ease-out, box-shadow .2s }
+  .scene .tool { transition: transform .22s, border-color .28s, box-shadow .28s }
+  .tool-arrow svg, .tile-icon, .start svg, .workspace svg { transition: transform .24s ease-out }
+  .header nav::before { transition: transform .36s ease, width .36s ease }
+  .scene button:active, .scene .tool:active { scale: .985 }
+  html[data-enter] :is(.header,.motto,h1,.lead,.start,.instrument,.tool,.capabilities) {
+    animation: arrive .62s cubic-bezier(.2,.72,.25,1) backwards;
+    animation-delay: var(--delay,0s);
+  }
+  .motto,h1 { --delay: .08s } .lead,.instrument { --delay: .14s } .start,.tool { --delay: .2s }
+  .tool:nth-of-type(2) { --delay: .24s } .tool:nth-of-type(3) { --delay: .28s }
+  .tool:nth-of-type(4) { --delay: .32s } .tool:nth-of-type(5),.capabilities { --delay: .36s }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .scene .tool:hover { transform: translateY(-2px); box-shadow: inset 1px 1px 3px #fffdfb, 1px 7px 12px #51433829 }
+  .tool:hover .tool-arrow svg, .start:hover svg, .workspace:hover svg { transform: translate(2px,-2px) }
+  .tool:hover .tile-icon { transform: translateY(-1px) rotate(-2deg) }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene .tool { isolation: isolate }
+  .scene .tool:has(:checked) { background: #f8f4f0ed }
+  .scene .tool::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border-radius: inherit; background: linear-gradient(115deg,#f2ebe4,#e4dfda);
+    opacity: 0; transition: opacity .28s ease;
+  }
+  .scene .tool:has(:checked)::before { opacity: 1 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene *, .scene *::before, .scene *::after, .scene::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

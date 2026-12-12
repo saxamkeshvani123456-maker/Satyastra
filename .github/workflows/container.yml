@@ -1,0 +1,33 @@
+name: Satyastra container check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run with a blank environment
+        run: |
+          cp .env.production.example .env.production
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/ | grep -q Satyastra
+          curl -fsS -H 'X-Satyastra: 1' -F tool=vachan -F mode=scam -F 'value=Send your OTP' http://127.0.0.1:8000/api/verify | python -c 'import sys,json; assert json.load(sys.stdin)["scam"]["score"] == 55'
+          docker compose exec -T satyastra sh -c 'test -w /models && test ! -e /app/.env && test ! -e /app/.env.production && tesseract --list-langs | grep -q hin'
+      - name: Test the image without remote providers
+        run: |
+          docker compose run --rm -T -e ENABLE_NLI=0 -e CHECKS_PER_MINUTE=120 -e TOTAL_CHECKS_PER_MINUTE=240 \
+            -v "$PWD/tests:/app/tests:ro" -v "$PWD/frontend/src/assets:/app/frontend/src/assets:ro" \
+            -v "$PWD/templates:/app/templates:ro" satyastra python -m unittest discover -s tests -q
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: always()
+        run: docker compose down

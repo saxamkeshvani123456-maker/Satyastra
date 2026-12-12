@@ -1,0 +1,59 @@
+﻿.scene .vachan { position:relative; inset:auto; align-items:start; display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); gap:clamp(24px,5vw,100px); max-width:1720px; margin:auto; padding:clamp(20px,3vw,62px) clamp(22px,6vw,108px) 13rem }
+.vachan h1 { font-size:clamp(3rem,5.4vw,6rem); transform:none; margin:.25em 0 .24em }
+.vachan-identity,.editor-bar,.editor-actions,.verdict { display:flex; align-items:center; gap:.75rem }
+.vachan-identity { margin-top:1.25rem }
+.vachan-identity .tool-label > span { display:none }
+.vachan .intro-note,.vachan-method p,.report p { line-height:1.55 }
+.vachan form { margin-top:1.45rem }
+.editor-frame { border:1px solid var(--edge); background:#f8f4f0ed; border-radius:.65rem; box-shadow:var(--relief); transition:border-color .24s,box-shadow .24s; overflow:clip }
+.editor-frame:focus-within { border-color:#918c87; box-shadow:var(--relief),0 0 0 2px #51433820 }
+.editor-frame:has([aria-invalid=true]) { border-style:dashed; border-color:var(--ink) }
+.editor-bar { justify-content:space-between; padding:.42rem .9rem; flex-wrap:wrap; font-size:.78rem }
+.editor-bar label { font-weight:700 }
+.editor-actions { flex-wrap:wrap; gap:.25rem .6rem }
+.editor-actions button,.example-action { display:inline-flex; align-items:center; gap:.35rem; min-height:2.6rem; padding:.25rem .45rem; font-weight:600 }
+.editor-actions button:not(:disabled):hover,.example-action:not(:disabled):hover { text-decoration:underline; text-underline-offset:.26em }
+.editor-actions svg,.example-action svg,.verdict svg { width:1rem; height:1rem }
+.editor-frame textarea { display:block; width:100%; min-height:clamp(180px,25vh,350px); resize:vertical; border:0; border-block:1px solid var(--edge); background:#fffdfa66; color:inherit; font:inherit; line-height:1.55; padding:1rem; outline:none }
+.editor-frame textarea::selection { background:#d6cfc8; color:var(--ink) }
+.editor-footer output { font-variant-numeric:tabular-nums }
+#editor-feedback p { font-size:.85rem; margin-top:.55rem }
+.vachan .start { margin-top:1rem; min-width:0 }
+.vachan button:disabled { opacity:.52; cursor:default; transform:none }
+.demo-note { font-size:.76rem; margin-top:.75rem; line-height:1.4 }
+.vachan-art { position:relative; pointer-events:none; height:clamp(220px,31vw,500px) }
+.vachan-art .ribbons { mask-image:linear-gradient(90deg,transparent,#000 24%,#000 76%,transparent 99%),linear-gradient(to bottom,#000 68%,transparent 98%); mask-composite:intersect }
+.scene .vachan-art .instrument { width:min(110%,29rem); left:50%; top:50%; margin:0 }
+.vachan-art[data-busy=true] .rotors { scale:1.08; transition:scale .5s }
+.vachan-method h2,.report h2 { font:400 2.1rem/1.12 var(--serif); letter-spacing:-.035em; margin-bottom:.6rem }
+.method-copy { padding-top:.85rem; border-top:1px solid var(--edge) }
+.vachan-method ol { font-size:.85rem; margin:.8rem 0 0; padding-left:1.2rem; line-height:1.8 }
+.analysis { margin-top:1rem; display:grid; gap:.7rem; justify-items:start }
+.analysis-track { width:100%; height:2px; overflow:hidden; background:var(--edge) }
+.analysis-track::before { display:block; content:''; height:100%; width:32%; background:var(--ink); animation:scan 1.4s ease-in-out infinite alternate }
+@keyframes scan { to {transform:translateX(210%)} }
+.report { overflow-wrap:anywhere }
+.report .section-label { margin-bottom:.65rem }
+.report details,.report article { padding:.8rem 0; border-block-start:1px solid var(--edge) }
+.report details p { white-space:pre-wrap }
+.report h3 { font:400 1.4rem/1.2 var(--serif); margin:.25rem 0 .65rem }
+.report summary { cursor:pointer }
+.verdict { font-size:.83rem; flex-wrap:wrap; margin:.65rem 0 }
+.report figure { margin:1rem 0; padding-left:.8rem; border-left:2px solid var(--edge) }
+.report blockquote { margin:0 0 .55rem; line-height:1.5 }
+.report a { text-decoration:underline; text-underline-offset:.18em }
+.report .editor-actions { margin-top:.9rem }
+@media (max-width:900px) {
+ .scene .vachan { grid-template-columns:minmax(0,1fr); padding-bottom:3rem; gap:1.8rem }
+ .vachan-method { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:1rem }
+ .vachan-art { height:250px }
+ .scene .vachan-art .instrument { position:absolute; transform:translate(-50%,-50%); width:100% }
+}
+@media (max-width:580px) {
+ .scene .vachan { padding-inline:5vw }
+ .vachan-method { display:flex; flex-direction:column-reverse; align-items:stretch }
+ .vachan-art { height:210px }
+ .scene .vachan-art .instrument { width:min(75%,230px) }
+ .editor-footer { align-items:baseline }
+}
+

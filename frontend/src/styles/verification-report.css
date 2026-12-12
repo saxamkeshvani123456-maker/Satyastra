@@ -1,0 +1,57 @@
+﻿.scene .verification-analysis { align-items:center; min-height:min(80vh,900px) }
+.analysis-copy h1 { font-size:clamp(2.8rem,5vw,5.2rem); outline:0 }
+.analysis-copy p { line-height:1.5 }
+.analysis-submission { margin:1.3rem 0; padding:1rem 0; border-block:1px solid var(--edge); overflow-wrap:anywhere }
+.analysis-submission p { white-space:pre-wrap; max-height:8rem; overflow:auto; margin:.45rem 0 0 }
+.analysis-copy .vachan-identity { margin-top:1.5rem }
+.analysis-instrument { min-width:0 }
+.analysis-plan { padding-top:.75rem; border-top:1px solid var(--edge) }
+.analysis-plan h2 { font:400 2rem/1.1 var(--serif); margin-bottom:.4rem }
+.analysis-plan p,.analysis-plan ol { font-size:.85rem; line-height:1.65 }
+.analysis-plan ol { margin:.65rem 0 0; padding-left:1.1rem }
+.analysis-core .rotors { scale:1.07 }
+.analysis-trace { position:absolute; pointer-events:none; width:42%; height:55%; top:3%; left:-4%; fill:none; stroke:#918c87; stroke-width:1.3 }
+.analysis-trace path { stroke-dasharray:1; animation:analysis-trace 3s ease-in-out infinite alternate }
+@keyframes analysis-trace { from {stroke-dashoffset:1;opacity:.4} to {stroke-dashoffset:0;opacity:.9} }
+.verification-analysis[data-hidden=true] :is(.rotors img,.arc,.ribbons,.seal img,.analysis-trace path) { animation-play-state:paused }
+.scene .vachan:has(.unified-report):not(.granth,.sutra) { grid-template-columns:minmax(0,1fr) }
+.vachan:has(.unified-report):not(.granth,.sutra)>.vachan-method { display:none }
+.vachan:has(.unified-report):not(.granth,.sutra) .vachan-body > :is(.vachan-identity,h1) { display:none }
+.unified-report { container-type:inline-size }
+.report-heading { display:flex; gap:1rem; align-items:center; margin:.9rem 0 .6rem }
+.report-heading img { width:2rem; height:2rem; flex:none }
+.unified-report #report-title { font:400 clamp(2.25rem,4vw,4rem)/1.05 var(--serif); letter-spacing:-.045em; margin:.15rem 0 0; outline:0 }
+.report-disclosure { border-left:1px solid var(--edge); padding-left:.75rem }
+.report-summary { padding:1rem 0; margin:.7rem 0; border-block:1px solid var(--edge) }
+.report-summary ul { display:flex; flex-wrap:wrap; list-style:none; gap:.55rem 1.3rem; padding:0 }
+.report-summary li,.claim-evidence a { display:inline-flex; align-items:center; gap:.3rem }
+.report-summary svg,.claim-evidence a svg { width:.9em;height:.9em }
+.claim-filters { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; margin:.8rem 0 1rem }
+.claim-filters label { display:grid; gap:.32rem; font-size:.78rem }
+.claim-filters input,.claim-filters select,.claim-evidence select { width:100%; min-height:2.3rem; border:1px solid var(--edge); border-radius:.3rem; background:var(--paper); color:var(--ink); padding:.3rem .47rem; font:inherit }
+.claim-filters label:first-child { flex:1 1 12rem }
+.claim-explorer { display:grid; gap:.8rem; align-items:start }
+.claim-tally { font-size:.76rem }
+.claim-choice { width:100%; text-align:left; display:grid; padding:.68rem .6rem; border:1px solid var(--edge); border-radius:.28rem; margin-bottom:.4rem; gap:.19rem; overflow-wrap:anywhere; transition:background .18s,box-shadow .18s }
+.claim-choice[aria-expanded=true],.evidence-sources [aria-pressed=true] { background:#e4dfda; box-shadow:var(--relief) }
+.claim-choice:hover { box-shadow:var(--relief) }
+.claim-choice .section-label { font-size:.65rem }
+.claim-choice .verdict { margin:.17rem 0 0; gap:.35rem }
+.claim-panel { min-width:0; border-top:1px solid var(--edge); padding:.65rem 0 0 }
+.report .claim-detail { border:0; padding:0; animation:claim-reveal .28s ease-out }
+.claim-detail .editor-actions { margin-top:.35rem }
+.claim-evidence h4 { font:400 1.2rem/1.25 var(--serif); margin:.85rem 0 .35rem }
+.evidence-sources { list-style:none; padding:0; display:grid; gap:.3rem; margin:.5rem 0 }
+.evidence-sources button { padding:.45rem .6rem; border:1px solid var(--edge); border-radius:.3rem; text-align:left }
+.evidence-excerpt summary { font-weight:600 }
+.evidence-meta { font-size:.76rem; margin:.5rem 0 }
+.evidence-excerpt blockquote { border-left:2px solid var(--edge); padding-left:.65rem; line-height:1.55 }
+.report-limitations { border-top:1px solid var(--edge); margin-top:1rem; padding-top:.6rem }
+.copy-status:not(:empty) { font-weight:600 }
+.more-demos { font-size:.78rem; margin-top:.55rem }
+.more-demos summary { cursor:pointer }
+@container (min-width:43rem){.claim-explorer { grid-template-columns:minmax(0,.75fr) minmax(0,1fr); gap:1.5rem } .claim-panel { border-left:1px solid var(--edge); border-top:0; padding:.2rem 0 0 1.5rem }}
+@keyframes claim-reveal { from { opacity:.55;translate:0 4px } }
+@media (max-width:900px) { .analysis-copy { order:0 } .analysis-instrument { margin:auto; width:100% } .scene .analysis-core .instrument { position:absolute; width:min(70%,20rem); left:50%; top:50%; transform:translate(-50%,-50%) } .analysis-trace { display:none } }
+@media print { .scene .header,.scene .status,.scene .mountain-layer,.scene .skip,.scene .report .editor-actions,.claim-filters,.vachan-body>.back { display:none } .scene .vachan { display:block; padding:0 } .report { break-inside:auto } .report-summary,.claim-detail { break-inside:avoid } }
+

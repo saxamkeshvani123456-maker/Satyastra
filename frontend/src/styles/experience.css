@@ -1,0 +1,82 @@
+﻿.scene#home::before { content: none }
+.mountain-layer {
+  position:absolute; inset:0 -4px -3px; z-index:-1; pointer-events:none;
+  background:url('../assets/backgrounds/mountains.webp') center bottom / 100% 18% no-repeat;
+}
+.scene { overflow:clip }
+.scene .arc { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#292725; stroke-width:2.3 }
+.arc path { stroke-dasharray:1; stroke-dashoffset:0 }
+.scene .seal { pointer-events:auto; padding:0; border-radius:50%; line-height:0 }
+.seal-hint {
+  position:absolute; left:50%; top:110%; transform:translateX(-50%); opacity:0; pointer-events:none;
+  font-size:.72rem; line-height:1.3; white-space:nowrap; letter-spacing:.06em;
+  padding:.35rem .8rem; border-radius:2rem; background:var(--paper); box-shadow:var(--relief);
+}
+.seal:is(:hover,:focus-visible) .seal-hint { opacity:1 }
+.scene .experience .instrument { left:50%; transform:translate(calc(-50% + var(--travel,16vw)),-50%) scale(var(--size,1)); z-index:2 }
+.experience .intro { margin-left:6vw; width:35% }
+.selection { position:absolute; inset:0; pointer-events:none }
+.selection .stage-title { position:absolute; left:0; right:0; top:0; display:flex; justify-content:center; align-items:center; min-height:3rem }
+.stage-title h2 { font:400 2.5rem/1.12 var(--serif); letter-spacing:-.045em }
+.stage-title h2:focus:not(:focus-visible),.preview h1:focus:not(:focus-visible) { outline:0 }
+.back { display:inline-flex; align-items:center; gap:.42rem; padding:.55rem .9rem; border:1px solid var(--edge); border-radius:2rem; font-size:.85rem; background:var(--paper) }
+.back svg { width:1rem; height:1rem }
+.stage-title .back { position:absolute; left:var(--gutter); pointer-events:auto }
+.orbit-menu { position:absolute; inset:0 }
+.orbit-slot { position:absolute; width:23%; translate:-50% -50%; pointer-events:auto }
+.orbit-slot:nth-child(1) { left:24%; top:36% }
+.orbit-slot:nth-child(2) { left:76%; top:36% }
+.orbit-slot:nth-child(3) { left:20%; top:68% }
+.orbit-slot:nth-child(4) { left:80%; top:68% }
+.orbit-slot:nth-child(5) { left:50%; top:91% }
+.orbit-slot .tool { gap:.75rem; min-height:4.45rem }
+.orbit-slot .tool-label { padding-left:.8rem }
+.tool[data-active=true] { border-color:#bfb8b1; box-shadow:var(--relief) }
+.identity { display:flex; align-items:center; gap:1rem; margin:2.5rem 0 1rem }
+.preview-copy { margin-left:6vw; max-width:36%; z-index:1 }
+.preview h1 { font-size:3.5rem; margin:1rem 0 }
+.preview p { max-width:23rem; line-height:1.5; margin:.75rem 0 }
+.scene .preview .instrument { left:70%; width:40% }
+@media (prefers-reduced-motion:no-preference) {
+  .scene[data-light=false] .arc { animation:turn 150s linear infinite }
+  .scene[data-light=false] .arc.inner-ring { animation-direction:reverse; animation-duration:120s }
+  .mountain-layer { translate:calc(var(--px,0px) * -.5) calc(var(--py,0px) * -.4); transition:translate .6s ease-out }
+  .seal { transition:translate .5s cubic-bezier(.2,1.4,.38,1),scale .2s,filter .35s }
+  .seal:is(:hover,:focus-visible) { translate:var(--mx,0px) var(--my,0px); filter:drop-shadow(.4rem .8rem .5rem #50484051) }
+  .scene .seal:active { scale:.96 }
+  .seal-hint { transition:opacity .18s }
+  .tool :is(b,svg,path,rect,circle) { transform-origin:center; transition:transform .36s,stroke-dashoffset .5s }
+  [data-method=vachan]:is(:hover,:focus-visible) b { transform:translateY(-2px); text-decoration:underline; text-underline-offset:.1em }
+  [data-method=drishti]:is(:hover,:focus-visible) .tile-icon rect { transform:scale(.88) }
+  [data-method=shruti]:is(:hover,:focus-visible) .tile-icon path:nth-child(odd) { animation:wave .7s ease-in-out infinite alternate }
+  [data-method=granth]:is(:hover,:focus-visible) .tile-icon path:first-child { transform:translate(-1px,-2px) rotate(-4deg) }
+  [data-method=sutra]:is(:hover,:focus-visible) .tile-icon path { stroke-dasharray:52; animation:trace .8s ease-out }
+  ::view-transition-group(*) { animation-duration:.48s; animation-timing-function:cubic-bezier(.25,.75,.25,1) }
+}
+@keyframes wave { to { transform:scaleY(.58) } }
+@keyframes trace { from { stroke-dashoffset:52 } to { stroke-dashoffset:0 } }
+@media (max-width:900px) {
+  .mountain-layer { background-size:auto 8rem }
+  .scene .experience { display:flex; flex-direction:column; gap:1.1rem }
+  .experience .intro,.preview-copy { width:100%; max-width:100%; margin:0 }
+  .scene .experience .instrument,.scene .preview .instrument { left:auto; top:auto; transform:scale(var(--size,1)); width:min(75%,23rem); margin:0 auto }
+  .scene[data-expanded=true] .intro { position:absolute; pointer-events:none }
+  .scene[data-expanded=true] .experience { padding-top:5.2rem }
+  .selection { position:relative; inset:auto; width:100% }
+  .scene[data-expanded=false] .selection { position:absolute; top:0; visibility:hidden }
+  .selection .stage-title { position:static; display:block }
+  .stage-title h2 { position:absolute; bottom:calc(100% + min(69.44vw,21.3rem) + 1.3rem); left:0; right:0; text-align:center; font-size:1.9rem }
+  .stage-title .back { position:relative; left:auto; margin-bottom:1rem }
+  .orbit-menu { position:static; display:grid; gap:.6rem }
+  .orbit-slot:nth-child(n) { width:100%; translate:none; position:static }
+  .scene .preview { display:flex; flex-direction:column; align-items:stretch; gap:2rem }
+  .preview h1 { font-size:2.8rem }
+  .scene .preview .instrument { position:relative }
+  .scene[data-expanded=false] .experience .intro { max-width:35rem; align-self:center }
+  .scene .orbit-slot .tool { min-height:4rem }
+}
+@media (prefers-reduced-motion:reduce) { ::view-transition-group(*) { animation-duration:0s } }
+@media (max-width:900px) {
+  .scene .orbit-slot:nth-child(n) { translate:none !important; transform:none !important }
+}
+
