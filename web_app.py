@@ -102,7 +102,8 @@ def claim_view(item):
             "excerpt": check.get("quote") or source.get("snippet", ""),
             "relationship": {"supports": "Supporting", "contradicts": "Contradicting"}.get(
                 check.get("stance"), "Context"),
-            "relevance": (source.get("source_role") or "").replace("_", " "),
+            "relevance": ("Related to original input" if source.get("original_related") else
+                          (source.get("source_role") or "").replace("_", " ")),
         })
     return {
         "text": item["claim"], "verdict": item["verdict"], "confidence": item["confidence"].title(),

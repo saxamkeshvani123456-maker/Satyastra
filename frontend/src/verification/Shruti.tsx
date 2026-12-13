@@ -11,14 +11,15 @@ import { WorkspaceMethod } from './WorkspaceMethod'
 import { audioRules, loadAudioSample, type AudioReport } from './shrutiDemo'
 import { useRecording } from './useRecording'
 import { useVerification } from './useVerification'
-import type { Verify } from './types'
+import type { ReviewExtracted, Verify } from './types'
 
 const steps=['Process audio','Transcribe speech','Extract factual claims','Discover evidence','Assess claims','Prepare report']
 const maxMB=audioRules.maxBytes/(1024*1024)
 
-export function Shruti({back,verify}:{back:()=>void;verify:Verify<File,AudioReport>}) {
+export function Shruti({back,verify,reviewExtracted}:{back:()=>void;verify:Verify<File,AudioReport>;reviewExtracted:ReviewExtracted}) {
   const [upload,setUpload]=useState<{file:File;url:string}|null>(null)
   const [ready,setReady]=useState(false)
+  const [duration,setDuration]=useState(0)
   const [notice,setNotice]=useState('')
   const [drag,setDrag]=useState(false)
   const [sampling,setSampling]=useState(false)
@@ -28,12 +29,12 @@ export function Shruti({back,verify}:{back:()=>void;verify:Verify<File,AudioRepo
   const browse=useRef<HTMLButtonElement>(null)
   const sample=useRef<AbortController|null>(null)
   const objectUrl=useRef('')
-  const {options,setOptions,state,submit,cancel,reset}=useVerification(verify)
+  const {options,setOptions,state,submit,cancel,reset,retrySeconds}=useVerification(verify)
   const busy=state.phase==='loading'||state.phase==='submitting'
   function remove(){
     if(objectUrl.current)URL.revokeObjectURL(objectUrl.current)
     objectUrl.current=''
-    setUpload(null);setReady(false);setNotice('');reset()
+    setUpload(null);setReady(false);setDuration(0);setNotice('');reset()
   }
   function accept(file?:File){
     if(!file)return
@@ -47,7 +48,8 @@ export function Shruti({back,verify}:{back:()=>void;verify:Verify<File,AudioRepo
     objectUrl.current=url
     setUpload({file,url})
   }
-  const recording=useRecording(accept,setNotice,audioRules.maxBytes)
+  const recording=useRecording(accept,setNotice,audioRules.maxBytes,audioRules.maxSeconds)
+  const tooLong=duration>audioRules.maxSeconds
   const capturing=recording.phase!=='idle'
   const locked=busy||capturing||sampling
   useEffect(()=>()=>{sample.current?.abort();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current)},[])
@@ -84,8 +86,11 @@ export function Shruti({back,verify}:{back:()=>void;verify:Verify<File,AudioRepo
       <button className="back vachan-reveal" onClick={back}><ArrowLeft/>Verification tools</button>
       <div className="vachan-identity"><ToolIdentity tool={tools[2]}/></div>
       <h1 tabIndex={-1} className="vachan-reveal">Audio Verification</h1>
-      {state.phase==='success'&&upload ? <Results report={state.report} mode="shruti" another={()=>{remove();requestAnimationFrame(()=>browse.current?.focus())}} edit={()=>{reset();requestAnimationFrame(()=>browse.current?.focus())}}
+      {state.phase==='success'&&upload ? <Results report={state.report} mode="shruti" browserSeconds={state.browserSeconds}
+        review={{text:state.report.transcript,onReview:reviewExtracted}}
+        another={()=>{remove();requestAnimationFrame(()=>browse.current?.focus())}} edit={()=>{reset();requestAnimationFrame(()=>browse.current?.focus())}}
         source={<section className="shruti-source"><p>{state.report.original}</p>
+          <p>Findings use the transcript shown here. Automatic transcription can mishear words or change a warning into a question. Compare it with the recording before relying on the findings.</p>
           <AudioPlayer {...upload} transcript={state.report.transcript} transcriptNote={state.report.transcriptNote} segments={state.report.segments}/></section>}/> : <>
         <p className="intro-note vachan-reveal">Upload or record speech to check the transcript for factual claims and scam patterns.</p>
         <div className="drishti-controls vachan-reveal">
@@ -106,7 +111,7 @@ export function Shruti({back,verify}:{back:()=>void;verify:Verify<File,AudioRepo
               </div>
             </div> : upload ? <div className="sound-loaded">
               <div className="image-file"><strong>{upload.file.name}</strong><span>{(upload.file.size/1024).toFixed(1)} KB</span></div>
-              <AudioPlayer key={upload.url} {...upload} onPlayable={setReady}/>
+              <AudioPlayer key={upload.url} {...upload} onPlayable={setReady} onDuration={setDuration}/>
             </div> : <div className="sound-empty">
               <AudioLines aria-hidden="true"/><h2>{drag?'Release to add audio':'Drop an audio file here'}</h2>
               <p>MP3, WAV, M4A, OGG, or WebM · Up to {maxMB} MB · 3 minutes</p>
@@ -121,8 +126,9 @@ export function Shruti({back,verify}:{back:()=>void;verify:Verify<File,AudioRepo
           {!recording.supported&&<p className="demo-note">Microphone recording is unavailable in this browser. You can still upload audio.</p>}
           <button className="example-action" disabled={locked} onClick={()=>void getSample()}>Load sample recording <ArrowUpRight/></button>
           <div className="image-feedback" role="status">{sampling?'Loading sample…':notice || (state.phase==='error'?state.message:state.phase==='cancelled'?'Stopped waiting. Your audio is ready to retry.':'')}</div>
-          <CheckOptions options={options} setOptions={setOptions} audio/>
-          <button className="start" disabled={!upload||!ready||locked} onClick={()=>{if(upload){root.current?.querySelector('audio')?.pause();void submit(upload.file)}}}>{retry?'Retry check':'Run analysis'}<span><ArrowUpRight/></span></button>
+          <CheckOptions options={options} setOptions={setOptions} retrySeconds={retrySeconds} audio/>
+          {tooLong&&<p role="status">Choose or record audio up to 3 minutes.</p>}
+          <button className="start" disabled={!upload||!ready||locked||tooLong||retrySeconds>0} onClick={()=>{if(upload){root.current?.querySelector('audio')?.pause();void submit(upload.file)}}}>{retry?'Retry check':'Run analysis'}<span><ArrowUpRight/></span></button>
         </div>
       </>}
     </section>

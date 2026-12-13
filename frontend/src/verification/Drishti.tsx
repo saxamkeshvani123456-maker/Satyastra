@@ -9,7 +9,7 @@ import { Analysis } from './Analysis'
 import { WorkspaceMethod } from './WorkspaceMethod'
 import { useVerification } from './useVerification'
 import { imageRules, loadSample } from './drishtiDemo'
-import type { ImageReport, Verify } from './types'
+import type { ImageReport, ReviewExtracted, Verify } from './types'
 
 const steps = ['Process image','Extract text through OCR','Identify factual claims','Discover evidence','Assess claims','Prepare report']
 const maxMegabytes = imageRules.maxBytes / (1024 * 1024)
@@ -35,8 +35,8 @@ function ImageEvidence({ report, url }: {report:ImageReport; url:string}) {
   </section>
 }
 
-export function Drishti({back, verify}: {back:()=>void; verify:Verify<File,ImageReport>}) {
-  const {options,setOptions,state, submit, cancel, reset} = useVerification(verify)
+export function Drishti({back, verify, reviewExtracted}: {back:()=>void; verify:Verify<File,ImageReport>; reviewExtracted:ReviewExtracted}) {
+  const {options,setOptions,state, submit, cancel, reset, retrySeconds} = useVerification(verify)
   const [upload,setUpload] = useState<{file:File; url:string} | null>(null)
   const [feedback,setFeedback] = useState('')
   const [dragging,setDragging] = useState(false)
@@ -79,6 +79,7 @@ export function Drishti({back, verify}: {back:()=>void; verify:Verify<File,Image
       image.src=url
       try {await image.decode()} catch {throw new Error('This image could not be opened. Try another copy or file format.')}
       controller.signal.throwIfAborted()
+      if(image.naturalWidth * image.naturalHeight > 16_000_000) throw new Error('Choose an image up to 16 megapixels or resize a copy before submitting.')
       if(previewUrl.current) URL.revokeObjectURL(previewUrl.current)
       previewUrl.current=url
       setUpload({file,url})
@@ -116,7 +117,9 @@ export function Drishti({back, verify}: {back:()=>void; verify:Verify<File,Image
       <button className="back vachan-reveal" onClick={back}><ArrowLeft/>Verification tools</button>
       <div className="vachan-identity"><ToolIdentity tool={tools[1]}/></div>
       <h1 tabIndex={-1} className="vachan-reveal">Image Verification</h1>
-      {state.phase==='success' && upload ? <Results report={state.report} mode="drishti" another={()=>{remove();requestAnimationFrame(()=>browse.current?.focus())}} edit={()=>{reset();requestAnimationFrame(()=>browse.current?.focus())}} source={<ImageEvidence report={state.report} url={upload.url}/>}/> : <>
+      {state.phase==='success' && upload ? <Results report={state.report} mode="drishti" browserSeconds={state.browserSeconds}
+        review={{text:state.report.extractedText,onReview:reviewExtracted}}
+        another={()=>{remove();requestAnimationFrame(()=>browse.current?.focus())}} edit={()=>{reset();requestAnimationFrame(()=>browse.current?.focus())}} source={<ImageEvidence report={state.report} url={upload.url}/>}/> : <>
         <p className="intro-note vachan-reveal">Upload a screenshot, poster or photo to check its text for factual claims and scam patterns.</p>
         <div className="vachan-reveal drishti-controls">
           <div className="image-tray" aria-label="Image upload" aria-describedby={upload ? undefined : 'image-rules'} role="group"
@@ -141,8 +144,8 @@ export function Drishti({back, verify}: {back:()=>void; verify:Verify<File,Image
           <div className="image-feedback" role="status">
             {checking?'Checking image…':feedback || (state.phase==='error'?state.message:state.phase==='cancelled'?'Stopped waiting. Your image is ready to retry.':'')}
           </div>
-          <CheckOptions options={options} setOptions={setOptions}/>
-          <button className="start" disabled={!upload||checking} onClick={()=>upload&&void submit(upload.file)}>{state.phase==='error'||state.phase==='cancelled'?'Retry check':'Run analysis'}<span><ArrowUpRight/></span></button>
+          <CheckOptions options={options} setOptions={setOptions} retrySeconds={retrySeconds}/>
+          <button className="start" disabled={!upload||checking||retrySeconds>0} onClick={()=>upload&&void submit(upload.file)}>{state.phase==='error'||state.phase==='cancelled'?'Retry check':'Run analysis'}<span><ArrowUpRight/></span></button>
         </div>
       </>}
     </section>

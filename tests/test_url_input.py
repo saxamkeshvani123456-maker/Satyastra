@@ -12,6 +12,11 @@ def response(status, headers, html=b""):
 
 
 class ReleaseExtractionTests(unittest.TestCase):
+    @patch("url_input._download_html", side_effect=ValueError("private diagnostic"))
+    def test_unexpected_extraction_errors_do_not_expose_details(self, download):
+        self.assertEqual(extract_article("https://example.org/"),
+                         (None, None, "Could not extract readable text from this webpage."))
+
     @patch("url_input._public_get")
     def test_release_redirect_and_print_copy(self, get):
         base = "https://www.pib.gov.in/release?id=1"

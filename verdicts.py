@@ -3,7 +3,7 @@
 from datetime import date
 import re
 from claim_context import terms
-from evidence_context import ORIGINAL, historical_context
+from evidence_context import historical_context, original_context
 
 VERDICTS = ("Supported", "Contradicted", "Mixed", "Insufficient Evidence")
 REFERENCE_ID = re.compile(r"\b(?:(?i:[ESF]\d+)|ORIGINAL)\b")
@@ -63,6 +63,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
     if not isinstance(checks, list) or len(checks) > 8:
         raise ValueError("Invalid citations")
     ids, excerpts, directions, nli_conflicts = [], [], set(), []
+    verified_checks = []
     basis = data.get("basis", "direct")
     if basis not in ("direct", "inference", "uncertain"):
         raise ValueError("Invalid reasoning basis")
@@ -110,14 +111,14 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
             and normalize(item["original_claim"]).casefold() == normalize(quote).casefold()
         ):
             raise ValueError("Quoted repetition is not a contradiction")
-        if row.get("nli") == {"supports": "contradiction", "contradicts": "entailment"}.get(
-            stance, "none"
-        ):
+        context_only = original_context(row) or row["authority_tier"] == "social_media"
+        if not context_only and row.get("nli") == {"supports": "contradiction", "contradicts": "entailment"}.get(stance, "none"):
             nli_conflicts.append(key)
         if key not in ids:
             ids.append(key)
         excerpts.append(normalize(quote))
         directions.add(stance)
+        verified_checks.append({"id": key, "stance": "context" if context_only else stance, "quote": quote})
 
     for field in ("superseded_source", "current_source"):
         if data.get(field) and data[field] not in ids:
@@ -133,17 +134,11 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
         }
         if not required[verdict] <= directions:
             raise ValueError("Verdict and citation stances disagree")
-        if all(
-            available[c["id"]]["authority_tier"] == "social_media"
-            or available[c["id"]]["source_role"] == ORIGINAL
-            for c in checks
-            if c["stance"] != "context"
-        ):
-            return uncertain(
-                "The original document or a social post alone cannot corroborate the claim."
-            )
+        if not required[verdict] <= {c["stance"] for c in verified_checks}:
+            reason = "Independent evidence did not establish the proposed verdict. The original material and related copies are context only."
+            return {**uncertain(reason), "citations": ids, "citation_checks": verified_checks}
         if basis == "inference":
-            shared_candidates = {c["id"] for c in checks if c["stance"] != "context"}
+            shared_candidates = {c["id"] for c in verified_checks if c["stance"] != "context"}
             parent = (
                 parents.get(data.get("parent_id")) if isinstance(data.get("parent_id"), str) else None
             )
@@ -167,7 +162,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
             explanation += " " + data["inference"][:450]
         elif item["depends_on"] and not any(
             action_words(item["original_claim"]) & terms(c["quote"])
-            for c in checks
+            for c in verified_checks
             if c["stance"] != "context"
         ):
             raise ValueError("Quote the dependent action itself or justify a dependency inference")
@@ -186,7 +181,8 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
         raise ValueError("Explanation unrelated to the cited passages")
     if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", prose):
         raise ValueError("Unexpected control characters")
-    if {"supports", "contradicts"} <= directions and verdict in ("Supported", "Contradicted"):
+    checks = verified_checks
+    if {"supports", "contradicts"} <= {c["stance"] for c in checks} and verdict in ("Supported", "Contradicted"):
         return uncertain("Cited passages conflict. Their disagreement needs review.")
     def change_source(field):
         key = data.get(field + "_source")
@@ -195,7 +191,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
             row = available[key]
             if (
                 row.get("published_date")
-                and row["source_role"] != ORIGINAL
+                and not original_context(row)
                 and normalize(quote) in normalize(row["snippet"])
                 and terms(quote) & terms(item["contextualized_claim"])
             ):
@@ -215,7 +211,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
             and any(c["id"] == superseded and c["stance"] == "context" for c in checks)
             and any(
                 c["stance"] == "supports"
-                and available[c["id"]]["source_role"] != ORIGINAL
+                and not original_context(available[c["id"]])
                 and available[c["id"]].get("published_date")
                 and available[c["id"]]["published_date"] < update_date
                 for c in checks
@@ -228,7 +224,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
         r["source_id"] != later_update
         and r.get("nli") == opposing
         and r.get("authority_score", 0) >= 4
-        and r.get("source_role") != ORIGINAL
+        and not original_context(r)
         for r in available.values()
     ):
         return uncertain(
@@ -240,7 +236,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
         )
     confidence = "low"
     decisive = {c["id"] for c in checks if c["stance"] != "context"}
-    clusters = {available[k]["cluster_id"] for k in decisive if available[k]["source_role"] != ORIGINAL}
+    clusters = {available[k]["cluster_id"] for k in decisive}
     primary = any(
         available[k]["authority_tier"] == "official_or_government"
         and available[k]["evidence_type"] != "search_snippet"
@@ -257,7 +253,7 @@ def validate(data: dict, item: dict, evidence: list[dict], parents: dict) -> dic
         "limitations": [s[:350] for s in limitations[:6]],
         "basis": basis,
         "citations": ids,
-        "citation_checks": [{k: c[k] for k in ("id", "stance", "quote")} for c in checks],
+        "citation_checks": checks,
         "current_source": change_source("current"),
         "superseded_source": superseded,
     }

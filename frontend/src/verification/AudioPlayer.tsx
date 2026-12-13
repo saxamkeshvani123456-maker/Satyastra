@@ -6,8 +6,8 @@ export function timecode(seconds:number) {
   return Math.floor(total/60)+':'+String(total%60).padStart(2,'0')
 }
 
-export function AudioPlayer({file,url,segments,transcript,transcriptNote,onPlayable}:{
-  file:File;url:string;segments?:{start:number;end:number;text:string}[];transcript?:string;transcriptNote?:string;onPlayable?:(ready:boolean)=>void
+export function AudioPlayer({file,url,segments,transcript,transcriptNote,onPlayable,onDuration}:{
+  file:File;url:string;segments?:{start:number;end:number;text:string}[];transcript?:string;transcriptNote?:string;onPlayable?:(ready:boolean)=>void;onDuration?:(seconds:number)=>void
 }) {
   const audio=useRef<HTMLAudioElement>(null)
   const [duration,setDuration]=useState(0)
@@ -46,6 +46,7 @@ export function AudioPlayer({file,url,segments,transcript,transcriptNote,onPlaya
     void decode()
     return ()=>{disposed=true;if(context?.state!=='closed')void context?.close().catch(()=>{})}
   },[file])
+  useEffect(()=>{if(duration)onDuration?.(duration)},[duration,onDuration])
   useEffect(()=>{
     if(!playing)return
     let frame=0

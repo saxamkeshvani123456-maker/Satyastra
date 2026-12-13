@@ -10,7 +10,7 @@ import warnings
 from urllib.parse import urlsplit
 
 from claim_context import terms
-from evidence_context import ORIGINAL, canonical_url, recent, historical_context, is_time_sensitive
+from evidence_context import ORIGINAL, canonical_url, original_context, recent, historical_context, is_time_sensitive
 
 WEIGHTS = {
     "overlap": 0.38,
@@ -72,6 +72,7 @@ class Registry:
         body = row.get("_body") or row["snippet"]
         grams = shingles(body)
         group = None
+        original_related = False
         # Shared verbatim passages and cited release URLs suggest a common origin.
         origins = set(urls)
         for link in re.findall(r'https?://[^\s<>)"]+', body):
@@ -84,12 +85,15 @@ class Registry:
             shared = len(grams & other_grams)
             if shared >= 25 and shared / len(grams | other_grams) >= 0.88:
                 key = key or other
-            if (
+            related = (
                 shared >= 15
                 or origins & self.origins[other]
                 or host(row["url"]) == host(self.rows[other]["url"])
-            ):
+            )
+            if related:
                 group = group or self.rows[other]["cluster_id"]
+            if related and original_context(self.rows[other]):
+                original_related = True
         if not key:
             key = f"E{len(self.rows) + 1:03d}"
             self.shingles[key] = grams
@@ -100,6 +104,7 @@ class Registry:
                 "cluster_id": group or key,
                 "source_kind": classify(row),
                 "possible_syndication": bool(group),
+                "original_related": original_related,
             }
         else:
             current = self.rows[key]
@@ -118,14 +123,14 @@ class Registry:
 
     def stats(self) -> dict:
         rows = list(self.rows.values())
-        originals = {r["cluster_id"] for r in rows if r.get("source_role") == ORIGINAL}
+        originals = {r["cluster_id"] for r in rows if original_context(r)}
         independent = {self.rows[k]["cluster_id"] for k in self.relevant} - originals
         return {
             "retrieved_articles": self.total,
             "distinct_evidence_count": len(rows),
             "independent_evidence_count": len(independent),
             "relevant_evidence_count": len(self.relevant),
-            "original_evidence_count": sum(r["cluster_id"] in originals for r in rows),
+            "original_evidence_count": sum(original_context(r) for r in rows),
             "primary_evidence_count": sum(
                 r["source_kind"] in {"official publication", "research publication"}
                 for r in rows
@@ -157,7 +162,7 @@ def rank(item: dict, source: dict, today, weights=None) -> dict:
         "temporal": temporal_score,
         "authority": source["authority_score"] / 5,
         "independence": float(
-            source.get("source_role") != ORIGINAL and not source.get("possible_syndication")
+            not original_context(source) and not source.get("possible_syndication")
         ),
         "completeness": min(1, len(source["snippet"]) / 600),
     }

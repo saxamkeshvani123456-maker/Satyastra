@@ -82,7 +82,11 @@ def canonical_url(url):
     except ValueError:
         return url
     path = parts.path.rstrip("/") or "/"
+    path = re.sub(r"%([0-9a-fA-F]{2})", lambda m: chr(int(m[1], 16))
+                  if chr(int(m[1], 16)) in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+                  else m[0].upper(), path)
     path = re.sub(r"/amp$|\.amp(?=\.html$)", "", path) or "/"
+    path = re.sub(r"/index\.html?$", "", path) or "/"
     params = []
     for key, val in parse_qsl(parts.query, keep_blank_values=True):
         k = key.lower()
@@ -105,6 +109,11 @@ def canonical_url(url):
         params.append((key, val))
     fragment = "#" + parts.fragment if parts.fragment.startswith(("/", "!")) else ""
     return host + path + ("?" + urlencode(sorted(params)) if params else "") + fragment
+
+
+def original_context(row):
+    """Original material and related copies or publisher clusters provide context only."""
+    return row.get("source_role") == ORIGINAL or row.get("original_related", False)
 
 
 def content_hash(body):
@@ -225,7 +234,7 @@ def temporal_validity(item, publication, today, assessment, cited):
         direct = {r["id"] for r in assessment.get("citation_checks", []) if r["stance"] == "supports"}
         if supported and any(
             recent(s.get("published_date"), today)
-            and s.get("source_role") != ORIGINAL
+            and not original_context(s)
             and (not direct or s.get("source_id") in direct)
             for s in cited
         ):

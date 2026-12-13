@@ -9,6 +9,7 @@ export type AudioReport = Report & {
 
 export const audioRules = {
   maxBytes: 25 * 1024 * 1024,
+  maxSeconds: 180,
   extensions: ['mp3','wav','m4a','ogg','webm'],
 }
 

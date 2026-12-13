@@ -15,6 +15,9 @@
 .seal:is(:hover,:focus-visible) .seal-hint { opacity:1 }
 .scene .experience .instrument { left:50%; transform:translate(calc(-50% + var(--travel,16vw)),-50%) scale(var(--size,1)); z-index:2 }
 .experience .intro { margin-left:6vw; width:35% }
+.scam-shortcut { display:flex; align-items:center; gap:.35rem; min-height:2rem; margin-top:.45rem; font-size:.78rem; text-decoration:underline; text-underline-offset:.22em }
+.scam-shortcut svg { width:.9rem; height:.9rem }
+.experience .intro:has(.scam-shortcut) .capabilities { margin-top:1.45rem }
 .selection { position:absolute; inset:0; pointer-events:none }
 .selection .stage-title { position:absolute; left:0; right:0; top:0; display:flex; justify-content:center; align-items:center; min-height:3rem }
 .stage-title h2 { font:400 2.5rem/1.12 var(--serif); letter-spacing:-.045em }

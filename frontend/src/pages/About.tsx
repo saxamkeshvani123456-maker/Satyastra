@@ -52,6 +52,11 @@ export function About({navigate}:{navigate:Navigate}) {
       <div><h2>Leave room for what you don’t know.</h2><p>Evidence can be incomplete and assessments can contain errors. Insufficient evidence is a meaningful finding. Confidence describes the strength of an assessment, and the original sources still deserve your attention.</p></div>
       <img src={emblem} alt=""/>
     </section>
+    <section className="editorial-chapter" data-editorial-reveal>
+      <p className="section-label">Sharing and access</p>
+      <div><h2>Choose what you share.</h2><p>Preview a summary with counts and scores, or select the complete investigation to share the underlying material. Reports are copied or downloaded directly from this browser.</p>
+      <p>The messaging channel is under development. Use the browser workspaces for current investigations.</p></div>
+    </section>
     <EditorialClose navigate={navigate} title="Start with a claim."/>
   </Editorial>
 }
