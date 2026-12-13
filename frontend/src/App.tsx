@@ -18,6 +18,7 @@ import './styles/editorial.css'
 import './styles/checks.css'
 
 type Secondary = typeof import('./pages/SecondaryPages')['SecondaryPages']
+const scamWorkspace = '#/workspace/vachan?mode=scam'
 let loaded:Secondary|undefined
 let loading:Promise<Secondary>|undefined
 
@@ -53,9 +54,11 @@ export default function App() {
   const [active,hover] = useState<Tool | null>(null)
   const [draft, setDraft] = useState('')
   const [websiteDraft, setWebsiteDraft] = useState('')
+  const [reviewingText, setReviewingText] = useState(false)
   const restore = useRef('')
   const scene = useSceneMotion()
-  const tool = tools.find(item => route === '#/workspace/'+item.id)
+  const workspace = route === scamWorkspace ? '#/workspace/vachan' : route
+  const tool = tools.find(item => workspace === '#/workspace/'+item.id)
   const expanded = route === '#/tools'
   const editorial=editorialLinks.find(link=>link.hash===route)
   const away=Boolean(tool||editorial)
@@ -79,15 +82,15 @@ export default function App() {
     return ()=>document.removeEventListener('visibilitychange',update)
   },[])
   useEffect(() => {
-    const sync = () => {revision.current++;transition.current?.skipTransition();setRoute(location.hash)}
+    const sync = () => {revision.current++;transition.current?.skipTransition();setReviewingText(false);setRoute(location.hash)}
     window.addEventListener('hashchange',sync)
     return () => window.removeEventListener('hashchange',sync)
   },[])
-  const navigate = useCallback(async (hash:string, shared=false) => {
+  const navigate = useCallback(async (hash:string, shared=false, extracted?:{text?:string; trigger:HTMLButtonElement}) => {
     const version=++revision.current
     transition.current?.skipTransition()
     if(hash===location.hash) {window.scrollTo(0,0);return}
-    const needsSecondary=editorialLinks.some(link=>link.hash===hash)||tools.some(item=>hash==='#/workspace/'+item.id)
+    const needsSecondary=hash===scamWorkspace||editorialLinks.some(link=>link.hash===hash)||tools.some(item=>hash==='#/workspace/'+item.id)
     let component=loaded
     let failed=false
     if(needsSecondary&&!component){
@@ -99,15 +102,21 @@ export default function App() {
       history.pushState(null,'',hash)
       flushSync(()=>{
         if(component)setSecondary(()=>component)
+        if(extracted?.text!==undefined)setDraft(extracted.text)
+        setReviewingText(Boolean(extracted))
         setLoadFailed(failed)
         setRoute(hash)
       })
     }
     if(shared&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(extracted)extracted.trigger.style.viewTransitionName='verification-input'
       const pending=document.startViewTransition(update)
       transition.current=pending
       void pending.ready.catch(()=>{})
-      void pending.finished.catch(()=>{}).finally(()=>{if(transition.current===pending)transition.current=null})
+      void pending.finished.catch(()=>{}).finally(()=>{
+        if(extracted)extracted.trigger.style.removeProperty('view-transition-name')
+        if(transition.current===pending)transition.current=null
+      })
     }else update()
   },[])
   const first = useRef(true)
@@ -115,11 +124,11 @@ export default function App() {
     const title=tool?.name || editorial?.label || (expanded?'Verification tools':missing?'Page unavailable':'')
     document.title=title ? title+' · Satyastra' : 'Satyastra'
     if(first.current) {first.current=false; return}
-    const target = away || missing ? 'main h1' : expanded ? (restore.current || '.stage-title h2') : '.seal'
+    const target = reviewingText ? '#claim' : away || missing ? 'main h1' : expanded ? (restore.current || '.stage-title h2') : '.seal'
     scene.current?.querySelector<HTMLElement>(target)?.focus({preventScroll:true})
     window.scrollTo(0,0)
     if(!expanded) restore.current=''
-  },[route,scene,tool,editorial,expanded,away,missing,Secondary])
+  },[route,scene,tool,editorial,expanded,away,missing,Secondary,reviewingText])
   const enter = () => navigate('#/tools',away)
   const leave = () => navigate('#home',away)
   const visit = (item:Tool) => { hover(item); navigate('#/workspace/'+item.id,true) }
@@ -129,6 +138,8 @@ export default function App() {
     <button className="skip" onClick={enter}>Choose a verification tool</button>
     <Header route={route} navigate={navigate} enter={enter}/>
     {away ? (Secondary ? <Secondary route={route} tool={tool} navigate={navigate} back={back}
+      initialMode={route===scamWorkspace?'scam':'combined'} reviewingText={reviewingText}
+      reviewExtracted={(text,trigger)=>void navigate('#/workspace/vachan',true,{text,trigger})}
       draft={draft} setDraft={setDraft} websiteDraft={websiteDraft} setWebsiteDraft={setWebsiteDraft}/> :
       <RouteNotice failed={loadFailed} retry={retry} navigate={navigate}/>) : missing ? <RouteNotice missing navigate={navigate}/> : <main className="experience">
       <section className="intro" inert={expanded} aria-labelledby="title">
@@ -136,6 +147,7 @@ export default function App() {
         <h1 id="title">Satyastra</h1>
         <p className="lead">Check claims against published evidence and spot scam patterns in messages, images, audio, PDFs and websites.</p>
         <button className="start" onClick={enter}>Start Verification <span><ArrowUpRight /></span></button>
+        <button className="scam-shortcut" onClick={()=>void navigate(scamWorkspace,true)}>Screen a forwarded message <ArrowUpRight aria-hidden="true"/></button>
         <div className="capabilities"><h2>Our capabilities</h2><ul>{capabilities.map(({label,icon:Icon}) =>
           <li key={label}><Icon aria-hidden="true"/><span>{label}</span></li>)}</ul></div>
       </section>

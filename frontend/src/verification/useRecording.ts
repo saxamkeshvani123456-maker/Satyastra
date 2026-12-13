@@ -3,10 +3,10 @@
 type Phase = 'idle' | 'requesting' | 'recording' | 'paused' | 'finishing'
 type Session = {
   recorder:MediaRecorder; stream:MediaStream; context?:AudioContext; frame:number
-  elapsed:number; started:number; chunks:Blob[]; bytes:number
+  elapsed:number; started:number; chunks:Blob[]; bytes:number; cutoff:number
 }
 
-export function useRecording(accept:(file:File)=>void, notify:(message:string)=>void, limit:number) {
+export function useRecording(accept:(file:File)=>void, notify:(message:string)=>void, limit:number, maxSeconds:number) {
   const [phase,setPhase] = useState<Phase>('idle')
   const [seconds,setSeconds] = useState(0)
   const [level,setLevel] = useState(0)
@@ -15,6 +15,7 @@ export function useRecording(accept:(file:File)=>void, notify:(message:string)=>
   const supported = typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof window.MediaRecorder === 'function'
   function release(item:Session) {
     cancelAnimationFrame(item.frame)
+    window.clearTimeout(item.cutoff)
     item.recorder.ondataavailable=null
     item.recorder.onstop=null
     item.recorder.onerror=null
@@ -45,7 +46,7 @@ export function useRecording(accept:(file:File)=>void, notify:(message:string)=>
       if(request.signal.aborted){stream.getTracks().forEach(track=>track.stop());return}
       const mimeType=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find(type=>MediaRecorder.isTypeSupported(type))
       const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined)
-      const item:Session={recorder,stream,frame:0,elapsed:0,started:performance.now(),chunks:[],bytes:0}
+      const item:Session={recorder,stream,frame:0,elapsed:0,started:performance.now(),chunks:[],bytes:0,cutoff:0}
       session.current=item
       let analyser:AnalyserNode|undefined
       try {
@@ -57,9 +58,11 @@ export function useRecording(accept:(file:File)=>void, notify:(message:string)=>
       const samples=new Float32Array(analyser?.fftSize ?? 0)
       let lastUpdate=0
       function tick(now:number) {
+        const elapsed = item.elapsed + (recorder.state==='recording' ? now-item.started : 0)
+        if (elapsed >= maxSeconds * 1000) { stop(); return }
         if(now-lastUpdate>=90){
           lastUpdate=now
-          setSeconds(Math.floor((item.elapsed+(recorder.state==='recording'?now-item.started:0))/1000))
+          setSeconds(Math.floor(elapsed/1000))
           if(analyser && recorder.state==='recording'){
             analyser.getFloatTimeDomainData(samples)
             setLevel(Math.min(1,Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length)*3))
@@ -82,6 +85,8 @@ export function useRecording(accept:(file:File)=>void, notify:(message:string)=>
         else notify('The recording was empty. Try again.')
       }
       recorder.start(250)
+      // Leave one recorder timeslice for container padding at the end.
+      item.cutoff=window.setTimeout(stop,maxSeconds*1000-250)
       item.frame=requestAnimationFrame(tick)
       setSeconds(0); setPhase('recording')
     } catch(error) {
@@ -99,14 +104,17 @@ export function useRecording(accept:(file:File)=>void, notify:(message:string)=>
     if(!item) return
     if(item.recorder.state==='recording'){
       item.elapsed+=performance.now()-item.started
+      window.clearTimeout(item.cutoff)
       item.recorder.pause();setPhase('paused');setLevel(0)
     } else if(item.recorder.state==='paused'){
       item.started=performance.now();item.recorder.resume();setPhase('recording')
+      item.cutoff=window.setTimeout(stop,Math.max(0,maxSeconds*1000-250-item.elapsed))
     }
   }
   function stop(){
     const recorder=session.current?.recorder
     if(!recorder || recorder.state==='inactive') return
+    window.clearTimeout(session.current?.cutoff)
     setPhase('finishing');recorder.stop()
     session.current?.stream.getTracks().forEach(track=>track.stop())
   }

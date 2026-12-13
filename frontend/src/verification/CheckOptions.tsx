@@ -1,18 +1,28 @@
 import type { Options } from './types'
+import { Layers3, ScanSearch, ShieldAlert } from 'lucide-react'
 
 export const modeLabels = {combined:'Combined',fact:'Fact-check',scam:'Scam-check'}
+const investigations = {
+  fact: { Icon: ScanSearch, detail: 'Investigate claims against published evidence.' },
+  scam: { Icon: ShieldAlert, detail: 'Screen for scam warning signs with local rules.' },
+  combined: { Icon: Layers3, detail: 'Check facts and screen for scams in one report.' },
+}
 
-export function CheckOptions({options, setOptions, audio=false, website=false}:{
-  options: Options; setOptions:(options:Options)=>void; audio?:boolean; website?:boolean
+export function CheckOptions({options, setOptions, retrySeconds, audio=false, website=false}:{
+  options: Options; setOptions:(options:Options)=>void; retrySeconds:number; audio?:boolean; website?:boolean
 }) {
   const local=options.mode==='scam'
   return <div className="check-options">
     <fieldset>
       <legend>Analysis mode</legend>
       <div className="mode-picker">
-        {(['combined','fact','scam'] as const).map(mode=>
-          <button key={mode} type="button" aria-pressed={options.mode===mode}
-            onClick={()=>setOptions({...options,mode})}>{modeLabels[mode]}</button>)}
+        {(['fact','scam','combined'] as const).map(mode=>{
+          const {Icon,detail}=investigations[mode]
+          return <button key={mode} type="button" aria-label={modeLabels[mode]} aria-describedby={`mode-${mode}`}
+            aria-pressed={options.mode===mode} onClick={()=>setOptions({...options,mode})}>
+            <Icon aria-hidden="true"/><strong>{modeLabels[mode]}</strong><small id={`mode-${mode}`}>{detail}</small>
+          </button>
+        })}
       </div>
     </fieldset>
     <div className="check-selects">
@@ -28,9 +38,11 @@ export function CheckOptions({options, setOptions, audio=false, website=false}:{
         </select>
       </label>}
     </div>
+    {!local&&<p key={options.depth} className="mode-note">{options.depth==='quick'
+      ? 'Prioritizes up to three claims.' : 'Investigates up to ten claims. Follow-up searches can require more processing and provider requests.'}</p>}
+    {retrySeconds>0&&<p role="status">Retry available in {retrySeconds} s.</p>}
     <p>{local ? (website?'Screen the address locally without opening the page.':'Screen locally for scam patterns without searching the web.') :
-      (options.mode==='combined'?'Check claims and screen for scam patterns. ':'Check factual claims. ') +
-      'Text goes to Gemini and search queries go to Tavily. Leave out private details.'}</p>
+      'Online checks send text to Gemini and search queries to Tavily. Leave out private details.'}</p>
   </div>
 }
 

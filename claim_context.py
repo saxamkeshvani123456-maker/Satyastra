@@ -32,6 +32,10 @@ DEADLINE = re.compile(
     r"\s*:?\s*(" + DATE_TOKEN + ")",
     re.I,
 )
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+CLAIM_DATE = r"(?:" + DATE_TOKEN + r"|(?:" + MONTH + r"\s+)?\d{4})"
+DATE_SUFFIX = re.compile(r"\s+(?:in|on|by|since|during|until|as of)\s+" + CLAIM_DATE + r"(?![\w/-])", re.I)
+DATE_PREFIX = re.compile(r"\b(?:in|on|by|since|during|until|as of)\s+" + CLAIM_DATE + r",\s*$", re.I)
 NAMES = re.compile(r"\b[A-Z][\w-]+(?:\s+(?:(?:of|and|the)\s+)?[A-Z][\w-]+)*\b")
 STOP = set(
     "the a an by in to from of and this were was is have it are all with or for be could would that "
@@ -180,6 +184,10 @@ def queries(item: dict, keywords: list[str], publication: str | None) -> list[st
     if is_time_sensitive(item) and not historical:
         base += f" current official {today.year}"
     second = f"{focus[:300]} official clarification fact check confirmation or denial"
+    if item["time_scope"] == "stable" and not is_time_sensitive(item):
+        words = (word.strip(".,;:!?") for word in context.split())
+        second = " ".join(word for word in words if word and word.casefold() not in STOP)
+        second = second or base
     if is_time_sensitive(item) and not item["temporal_context"]["expires"]:
         second = f"{focus[:290]} official status update extended or discontinued {today.year}"
     # For public Indian announcements, pair broad retrieval with a primary-source search.
@@ -224,6 +232,27 @@ def queries(item: dict, keywords: list[str], publication: str | None) -> list[st
     return [re.sub(r"https?://\S+", "[link]", q, flags=re.I)[:400] for q in (base, second)]
 
 
+def preserve_qualifiers(sentence: str, match: re.Match) -> str:
+    """Restore adjacent, verbatim dates and quantities without joining separate clauses."""
+    start, end = match.span()
+    lead = sentence[:start].strip()
+    if (re.fullmatch(r"(?:It|They|He|She|[A-Z][\w-]*(?:\s+[A-Z][\w-]*){0,3})", lead)
+            and re.match(r"(?:is|are|was|were|has|have|had|can|will|did|does|contains?|orbits?|takes?|formed|landed)\b",
+                         sentence[start:end], re.I)):
+        start = 0
+    for pattern in (QUANTITY, NAMES):
+        for token in pattern.finditer(sentence):
+            if token.start() < end and token.end() > start:
+                start, end = min(start, token.start()), max(end, token.end())
+    if prefix := DATE_PREFIX.search(sentence[:start]):
+        start = prefix.start()
+    if suffix := DATE_SUFFIX.match(sentence[end:]):
+        end += suffix.end()
+    elif quantity := re.match(r"\s+(?:of\s+)?" + QUANTITY.pattern + r"(?![\w/-])", sentence[end:], re.I):
+        end += quantity.end()
+    return sentence[start:end]
+
+
 def build_claims(data: dict, lines: list[str], publication: str | None, limit: int) -> list[dict]:
     """Accept extractive fields only. Backward links form an acyclic graph."""
     if not isinstance(data, dict) or not isinstance(data.get("claims"), list):
@@ -237,11 +266,13 @@ def build_claims(data: dict, lines: list[str], publication: str | None, limit: i
             continue
         span = span.strip()
         pos = raw.get("sentence")
-        if type(pos) is not int or not 1 <= pos <= len(lines) or span not in lines[pos - 1]:
-            pos = next((i for i, s in enumerate(lines, 1) if span in s), None)
+        literal = re.compile(r"(?<!\w)" + re.escape(span) + r"(?!\w)")
+        if type(pos) is not int or not 1 <= pos <= len(lines) or not literal.search(lines[pos - 1]):
+            pos = next((i for i, s in enumerate(lines, 1) if literal.search(s)), None)
         if not pos:
             continue
         sentence = lines[pos - 1]
+        span = preserve_qualifiers(sentence, literal.search(sentence))
         if NEGATIVE.search(sentence) and not NEGATIVE.search(span):
             span = sentence
         surrounding = " ".join(lines[max(0, pos - 2) : pos + 1])

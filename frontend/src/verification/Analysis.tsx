@@ -60,8 +60,8 @@ export function Analysis({mode,preview,steps,cancel,back,options}:{
         <Instrument expanded={false} position={tools.indexOf(tool)}/>
         <svg className="analysis-trace" viewBox="0 0 200 250"><path pathLength="1" d={traces[mode]}/></svg>
       </div>
-      <section className="analysis-plan analysis-reveal" aria-label="Verification pipeline">
-        <h2>Verification pipeline</h2><p>Stopping the wait leaves any running server work to finish.</p>
+      <section className="analysis-plan analysis-reveal" aria-label="Planned verification workflow">
+        <h2>Planned workflow</h2><p>Stopping the wait can leave server work running.</p>
         <ol>{steps.map(step=><li key={step}>{step}</li>)}</ol>
       </section>
     </aside>

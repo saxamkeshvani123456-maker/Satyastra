@@ -1,5 +1,6 @@
 from pathlib import Path
 from functools import lru_cache
+from itertools import chain
 from threading import Lock
 import os
 import whisper
@@ -31,14 +32,12 @@ def _decode_audio(path: Path, max_seconds=None) -> np.ndarray:
     with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
         if not container.streams.audio:
             raise ValueError("The file contains no audio track.")
-        for frame in container.decode(audio=0):
+        for frame in chain(container.decode(audio=0), (None,)):
             for output in resampler.resample(frame):
                 samples += output.samples
                 if max_seconds and samples > max_seconds * whisper.audio.SAMPLE_RATE:
                     raise ValueError("Audio duration exceeded")
                 chunks.append(output.to_ndarray().ravel())
-        for output in resampler.resample(None):
-            chunks.append(output.to_ndarray().ravel())
     if not chunks:
         raise ValueError("The audio track is empty.")
     return np.concatenate(chunks)

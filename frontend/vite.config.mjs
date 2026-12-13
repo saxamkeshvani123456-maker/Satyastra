@@ -11,7 +11,7 @@ const resources = new Map(['cmaps','standard_fonts','wasm','iccs'].flatMap(direc
 ))
 
 export default defineConfig({
-  server:{proxy:{'/api':'http://127.0.0.1:8000'}},
+  server:{proxy:{'/api':{target:'http://127.0.0.1:8000',changeOrigin:false}}},
   plugins:[{
     name:'local-pdf-resources',
     configureServer(server){

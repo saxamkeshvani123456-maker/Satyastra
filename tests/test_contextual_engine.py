@@ -66,6 +66,70 @@ def article(url=URL, body=BODY):
 
 
 class ContextTests(unittest.TestCase):
+    def test_predicate_fragment_keeps_its_contiguous_subject(self):
+        rows = build_claims({"claims": [{"claim": "is the largest planet in our solar system"}]},
+                            ["Jupiter is the largest planet in our solar system."], None, 10)
+        self.assertEqual(rows[0]["claim"], "Jupiter is the largest planet in our solar system")
+
+    def test_retry_after_and_investigation_budget(self):
+        client = Mock()
+        busy = RuntimeError("temporary failure with private diagnostic")
+        busy.code = 503
+        busy.response = SimpleNamespace(headers={"Retry-After": "4"})
+        client.models.generate_content.side_effect = [busy, SimpleNamespace(text='{"claims": []}')]
+        with patch("fact_checker.time.sleep") as sleep:
+            self.assertEqual(facts._generate_json(client, "prompt", retries=1), {"claims": []})
+        sleep.assert_called_once_with(4)
+        busy.response.headers["Retry-After"] = "60"
+        client.reset_mock()
+        client.models.generate_content.side_effect = busy
+        with patch("fact_checker.time.sleep") as sleep, self.assertRaises(facts.FactCheckError) as raised:
+            facts._generate_json(client, "prompt", retries=1)
+        self.assertEqual(raised.exception.kind, "busy")
+        self.assertNotIn("private", str(raised.exception))
+        client.models.generate_content.assert_called_once()
+        sleep.assert_not_called()
+        client.reset_mock()
+        with self.assertRaises(facts.FactCheckError) as expired:
+            facts._generate_json(client, "prompt", deadline=0)
+        self.assertEqual(expired.exception.kind, "budget")
+        client.models.generate_content.assert_not_called()
+
+    def test_website_empty_extraction_recovery_is_bounded(self):
+        claim = "Earth has one moon."
+        with patch("fact_checker._generate_json", side_effect=[{"claims": []}, {"claims": [{"claim": claim}]}]) as generate:
+            rows = facts.extract_claims(None, claim, article=True)
+            self.assertEqual(rows[0]["claim"], claim)
+            self.assertEqual([call.kwargs["retries"] for call in generate.call_args_list], [1, 0])
+        for text in ("Photo gallery", "Does Earth have one moon?"):
+            with patch("fact_checker._generate_json", return_value={"claims": []}) as generate:
+                self.assertEqual(facts.extract_claims(None, text, article=True), [])
+                generate.assert_called_once()
+        client = Mock()
+        client.models.generate_content.side_effect = [RuntimeError("503"), SimpleNamespace(text='{"claims": []}')]
+        with patch("fact_checker.time.sleep"):
+            self.assertEqual(facts.extract_claims(client, claim, article=True), [])
+        self.assertEqual(client.models.generate_content.call_count, 2)
+
+    def test_extract_preserves_attached_dates_numbers_and_names(self):
+        lines = [
+            "Humans first landed on the Moon in 1969.",
+            "In 1960, Neil Armstrong landed on the Moon.",
+            "The notice says the fee is ₹5,000.50, and offers a refund of ₹100.",
+        ]
+        claims = build_claims({"claims": [
+            {"original_claim": "Humans first landed on the Moon", "sentence": 1},
+            {"original_claim": "Armstrong landed on the Moon", "sentence": 2},
+            {"original_claim": "the fee is ₹5,000", "sentence": 3},
+        ]}, lines, None, 10)
+        self.assertEqual([item["claim"] for item in claims], [
+            "Humans first landed on the Moon in 1969",
+            "In 1960, Neil Armstrong landed on the Moon",
+            "the fee is ₹5,000.50",
+        ])
+        with self.assertRaisesRegex(ValueError, "No claim spans matched"):
+            build_claims({"claims": [{"original_claim": "Humans first landed on the Moon in 1960"}]}, lines[:1], None, 10)
+
     def test_references_and_event_dates(self):
         a, b = claims()
         self.assertIn("this benefit", b["resolved_references"])
@@ -385,10 +449,16 @@ class PipelineTests(unittest.TestCase):
         for outcome in ({"results": []}, TimeoutError("private")):
             self.search.search.side_effect = [outcome]
             self.respond(extraction(FIRST))
-            row = facts.fact_check(FIRST, {"depth": "quick"})["claims"][0]
+            report = facts.fact_check(FIRST, {"depth": "quick"})
+            row = report["claims"][0]
             self.assertEqual(row["verdict"], "Insufficient Evidence")
             self.assertNotIn("private", str(row))
-            self.assertIn("No relevant", row["explanation"])
+            if isinstance(outcome, Exception):
+                self.assertIn("Tavily evidence search timed out", row["explanation"])
+                self.assertEqual(report["status"], "fact_check_partial")
+            else:
+                self.assertIn("No relevant", row["explanation"])
+                self.assertEqual(report["status"], "fact_check_completed")
 
     def test_ambiguous_no_search(self):
         text = "It offered free registration."

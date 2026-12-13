@@ -56,7 +56,7 @@ class PublicAdapter(requests.adapters.HTTPAdapter):
         host, options = super().build_connection_pool_key_attributes(request, verify, cert)
         address = _public_address(request.url)
         if not address:
-            raise ValueError("Invalid, unreachable or unsafe webpage address.")
+            raise ArticleError("Invalid, unreachable or unsafe webpage address.")
         parts = urlparse(request.url)
         request.headers["Host"] = parts.netloc
         if parts.scheme == "https":
@@ -84,7 +84,7 @@ def _read_limited_response(response, max_bytes=MAX_BYTES):
     if content_length:
         try:
             if int(content_length) > max_bytes:
-                raise ValueError("Webpage is too large (limit: 5 MB).")
+                raise ArticleError("Webpage is too large (limit: 5 MB).")
         except ValueError as error:
             if str(error).startswith("Webpage is too large"):
                 raise
@@ -99,7 +99,7 @@ def _read_limited_response(response, max_bytes=MAX_BYTES):
 
         total_bytes += len(chunk)
         if total_bytes > max_bytes:
-            raise ValueError("Webpage is too large (limit: 5 MB).")
+            raise ArticleError("Webpage is too large (limit: 5 MB).")
 
         chunks.append(chunk)
 
@@ -147,6 +147,10 @@ def normalize_article_url(url):
     return re.sub(r"\\([:.])", r"\1", url) if re.match(r"^https?\\?://", url, re.I) else url
 
 
+class ArticleError(ValueError):
+    """A URL extraction diagnostic with no user or provider data."""
+
+
 def _download_html(url):
     from scam_checker import suspicious_urls
 
@@ -155,11 +159,11 @@ def _download_html(url):
     for _ in range(5):
         current = urlparse(url)
         if current.scheme not in {"https", "http"}:
-            raise ValueError("Use a public HTTP or HTTPS article address.")
+            raise ArticleError("Use a public HTTP or HTTPS article address.")
         if (current.scheme, current.hostname, current.port) != (original.scheme, original.hostname, original.port):
-            raise ValueError("The page redirects to another origin. Check the final address before entering it directly.")
+            raise ArticleError("The page redirects to another origin. Check the final address before entering it directly.")
         if url in seen:
-            raise ValueError("The website returned a redirect loop.")
+            raise ArticleError("The website returned a redirect loop.")
         seen.add(url)
         with _public_get(
             url,
@@ -171,24 +175,24 @@ def _download_html(url):
             if response.status_code in {301, 302, 303, 307, 308}:
                 location = response.headers.get("Location")
                 if not location:
-                    raise ValueError("The website redirected without a destination.")
+                    raise ArticleError("The website redirected without a destination.")
                 url = urljoin(url, location)
                 if suspicious_urls(url):
-                    raise ValueError("The redirect destination triggered a link warning.")
+                    raise ArticleError("The redirect destination triggered a link warning.")
                 continue
 
             response.raise_for_status()
 
             content_type = response.headers.get("Content-Type", "").lower()
             if "text/html" not in content_type and "application/xhtml+xml" not in content_type:
-                raise ValueError("This URL does not return an HTML webpage.")
+                raise ArticleError("This URL does not return an HTML webpage.")
 
             raw_html = _read_limited_response(response)
 
             # Requests may not know the encoding until response headers are read.
             encoding = response.encoding or "utf-8"
             return raw_html.decode(encoding, errors="replace"), url
-    raise ValueError("The website returned too many redirects.")
+    raise ArticleError("The website returned too many redirects.")
 
 
 def extract_article(url, *, metadata=None):
@@ -264,10 +268,10 @@ def extract_article(url, *, metadata=None):
         return None, None, "Could not verify the website's secure connection."
     except requests.RequestException:
         return None, None, "Could not reach the website. Check the network connection and try again."
-    except ValueError as error:
+    except ArticleError as error:
         return None, None, str(error)
-    except Exception as error:
-        return None, None, f"Extraction failed: {error}"
+    except Exception:
+        return None, None, "Could not extract readable text from this webpage."
 
 
 def main():

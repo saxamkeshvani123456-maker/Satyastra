@@ -11,7 +11,7 @@ import { useVerification } from './useVerification'
 import { loadPdfSample, pdfRules, type DocumentReport } from './granthDemo'
 import { openLocalPdf, type PDFDocumentProxy } from './localPdf'
 import { PdfReader } from './PdfReader'
-import type { Verify } from './types'
+import type { ReviewExtracted, Verify } from './types'
 
 const steps=['Process document','Extract text','Identify factual claims','Discover evidence','Assess claims','Prepare report']
 const maxMB=pdfRules.maxBytes/1024/1024
@@ -34,8 +34,8 @@ function ExtractedContent({report,openPage}: {report:DocumentReport;openPage:(pa
   </details>
 }
 
-export function Granth({back,verify}:{back:()=>void;verify:Verify<File,DocumentReport>}) {
-  const {options,setOptions,state,submit,cancel,reset}=useVerification(verify)
+export function Granth({back,verify,reviewExtracted}:{back:()=>void;verify:Verify<File,DocumentReport>;reviewExtracted:ReviewExtracted}) {
+  const {options,setOptions,state,submit,cancel,reset,retrySeconds}=useVerification(verify)
   const [selection,setSelection]=useState<Selection|null>(null)
   const [page,setPage]=useState(1)
   const [note,setNote]=useState('')
@@ -80,6 +80,13 @@ export function Granth({back,verify}:{back:()=>void;verify:Verify<File,DocumentR
       const doc=await task.promise
       controller.signal.throwIfAborted()
       if(pdfRules.maxPages&&doc.numPages>pdfRules.maxPages)throw new Error('Choose a PDF with no more than '+pdfRules.maxPages+' pages.')
+      let hasText=false
+      for(let page=1;page<=doc.numPages&&!hasText;page++){
+        const data=await (await doc.getPage(page)).getTextContent()
+        controller.signal.throwIfAborted()
+        hasText=data.items.some(item=>'str' in item && item.str.trim().length>0)
+      }
+      if(!hasText)throw new Error('Choose a PDF with selectable text. For a scanned page, try uploading an image in DRISHTI.')
       void documentRef.current?.destroy().catch(()=>{})
       documentRef.current=doc
       setSelection({file,doc});setPage(1);reset()
@@ -115,7 +122,7 @@ export function Granth({back,verify}:{back:()=>void;verify:Verify<File,DocumentR
       <button className="back vachan-reveal" onClick={back}><ArrowLeft/>Verification tools</button>
       <div className="vachan-identity"><ToolIdentity tool={tools[3]}/></div>
       <h1 tabIndex={-1} className="vachan-reveal">PDF Verification</h1>
-      {!report&&<p className="intro-note vachan-reveal">Review a PDF and check its text for factual claims and scam patterns.</p>}
+      {!report&&<p className="intro-note vachan-reveal">Check an unlocked PDF with selectable text, up to 30 pages. For scanned pages, try DRISHTI.</p>}
       <div className="drishti-controls vachan-reveal">
         <div className="document-tray" role="group" aria-label="Document submission"
           onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect=locked||report?'none':'copy';if(!locked&&!report)setDrag(true)}}
@@ -137,14 +144,15 @@ export function Granth({back,verify}:{back:()=>void;verify:Verify<File,DocumentR
         {!report&&<>
           <button disabled={locked} className="example-action" onClick={()=>void select(loadPdfSample)}>Load sample PDF <ArrowUpRight/></button>
           <div className="image-feedback" role="status">{loading?'Opening PDF…':note||(state.phase==='error'?state.message:state.phase==='cancelled'?'Stopped waiting. The document is ready to retry.':'')}</div>
-          <CheckOptions options={options} setOptions={setOptions}/>
-          <button className="start" disabled={!selection||locked} onClick={()=>selection&&void submit(selection.file)}>{state.phase==='error'||state.phase==='cancelled'?'Retry check':'Run analysis'}<span><ArrowUpRight/></span></button>
+          <CheckOptions options={options} setOptions={setOptions} retrySeconds={retrySeconds}/>
+          <button className="start" disabled={!selection||locked||retrySeconds>0} onClick={()=>selection&&void submit(selection.file)}>{state.phase==='error'||state.phase==='cancelled'?'Retry check':'Run analysis'}<span><ArrowUpRight/></span></button>
         </>}
       </div>
     </section>
-    {report ? <div className="document-report"><Results report={report} mode="granth" another={()=>{remove();requestAnimationFrame(()=>browse.current?.focus())}} edit={()=>{reset();requestAnimationFrame(()=>browse.current?.focus())}}
-      source={<ExtractedContent report={report} openPage={showPage}/>}
-      extraMarkdown={report.pages?.flatMap(item=>['## Page '+item.page,item.text])}/></div> :
+    {state.phase==='success' ? <div className="document-report"><Results report={state.report} mode="granth" browserSeconds={state.browserSeconds}
+      review={{text:state.report.extractedText,onReview:reviewExtracted}}
+      another={()=>{remove();requestAnimationFrame(()=>browse.current?.focus())}} edit={()=>{reset();requestAnimationFrame(()=>browse.current?.focus())}}
+      source={<ExtractedContent report={state.report} openPage={showPage}/>}/></div> :
       <WorkspaceMethod back={back} busy={busy} position={drag?4:3} steps={plan(steps,options)} mode={options.mode} description="Granth checks claims from PDF content by comparing extracted text with source evidence."/>}
   </main>
 }

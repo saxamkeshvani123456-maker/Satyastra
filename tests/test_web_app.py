@@ -78,6 +78,106 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(result["claims"][0]["confidence"], "Low")
         self.assertEqual(result["requests"], 3)
 
+    @patch("fact_checker._get_clients")
+    def test_granth_uses_relevant_search_excerpt_over_unrelated_page_text(self, clients):
+        claim = "Jupiter is the largest planet in our solar system."
+        gemini, search = Mock(), Mock()
+        clients.return_value = gemini, search
+        search.search.side_effect = [
+            {"results": []},
+            {"results": [{"title": "Planet facts fixture", "url": "https://example.org/jupiter",
+                          "content": claim, "raw_content": "Explore related missions and site navigation. " * 20}]},
+        ]
+        gemini.models.generate_content.side_effect = [SimpleNamespace(text=json.dumps(data)) for data in (
+            {"claims": [{"original_claim": claim, "entities": ["Jupiter"], "time_scope": "stable"}]},
+            {"verdict": "Supported", "explanation": claim,
+             "citations": [{"id": "E001", "stance": "supports", "quote": claim}]},
+        )]
+        with patch("web_app.extract_attachment", return_value=("pdf", claim)):
+            result = self.post("granth", "fact", depth="deep", file=(BytesIO(b"pdf"), "planets.pdf"))
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["claims"][0]["verdict"], "Supported")
+        self.assertEqual(result.json["claims"][0]["evidence"][0]["excerpt"], claim)
+        self.assertEqual(search.search.call_args.kwargs["query"], "Jupiter largest planet our solar system")
+        self.assertEqual(search.search.call_count, 2)
+
+    @patch("url_input.extract_article", return_value=("Earth facts", "Earth has one moon.", None))
+    @patch("fact_checker._get_clients")
+    def test_retrieved_article_with_no_claims_retries_only_once(self, clients, extract):
+        gemini, search = Mock(), Mock()
+        clients.return_value = gemini, search
+        gemini.models.generate_content.return_value = SimpleNamespace(text='{"claims": []}')
+        result = self.post("sutra", "fact", value="https://example.org/earth")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["article"]["content"], "Earth has one moon.")
+        self.assertEqual(result.json["claims"], [])
+        self.assertEqual(result.json["extracted"], 0)
+        self.assertFalse(result.json["partial"])
+        self.assertEqual(result.json["requests"], 2)
+        self.assertEqual(gemini.models.generate_content.call_count, 2)
+        self.assertIn("Recheck", gemini.models.generate_content.call_args.kwargs["contents"])
+        search.search.assert_not_called()
+        extract.assert_called_once()
+
+    @patch("fact_checker._get_clients")
+    def test_sutra_marks_equivalent_original_links_as_context(self, clients):
+        claim = "Earth has one moon."
+        url = "https://science.example.org/earth/facts/"
+        gemini, search = Mock(), Mock()
+        clients.return_value = gemini, search
+        search.search.return_value = {"results": [{"title": "Earth facts", "content": claim,
+            "url": "https://science.example.org/earth/f%61cts/index.html?utm_source=search"}]}
+        gemini.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"claims":[{"claim":claim}]})),
+            SimpleNamespace(text=json.dumps({"verdict":"Supported", "explanation":claim,
+                "citations":[{"id":"E001","stance":"supports","quote":claim}]})),
+        ]
+        with patch("url_input.extract_article", return_value=("Earth facts", claim + " The surface contains water.", None)):
+            result = self.post("sutra", "fact", value=url).json
+        row = result["claims"][0]
+        self.assertEqual(row["verdict"], "Insufficient Evidence")
+        self.assertEqual(result["distinct"], 1)
+        self.assertEqual(row["evidence"][0]["relationship"], "Context")
+        self.assertIn("Independent evidence", row["explanation"])
+
+    @patch("fact_checker._get_clients")
+    def test_search_outage_preserves_successful_claim_and_sanitizes_partial_report(self, clients):
+        moon, venus = "The Moon orbits Earth.", "Venus orbits the Sun."
+        gemini, search = Mock(), Mock()
+        clients.return_value = gemini, search
+        denied = RuntimeError("private diagnostic")
+        denied.status_code = 401
+        def retrieve(**request):
+            if "Venus" in request["query"]:
+                raise denied
+            return {"results": [{"url": "https://example.org/moon", "content": moon}]}
+        search.search.side_effect = retrieve
+        gemini.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"claims":[{"claim":moon},{"claim":venus}]})),
+            SimpleNamespace(text=json.dumps({"verdict":"Supported", "explanation":moon,
+                "citations":[{"id":"E001","stance":"supports","quote":moon}]})),
+        ]
+        result = self.post(mode="fact", value=f"{moon} {venus}")
+        self.assertTrue(result.json["partial"])
+        self.assertEqual([row["verdict"] for row in result.json["claims"]], ["Supported", "Insufficient Evidence"])
+        self.assertIn("Tavily rejected access", result.json["claims"][1]["explanation"])
+        self.assertNotIn("private diagnostic", result.text)
+
+    @patch("web_app.extract_attachment", return_value=("audio", "Humans first landed on the Moon in 1960."))
+    @patch("fact_checker._get_clients")
+    def test_audio_claim_keeps_the_year_in_the_transcription(self, clients, extract):
+        gemini, search = Mock(), Mock()
+        clients.return_value = gemini, search
+        gemini.models.generate_content.return_value = SimpleNamespace(
+            text='{"claims": [{"original_claim": "Humans first landed on the Moon"}]}'
+        )
+        search.search.return_value = {"results": []}
+        result = self.post("shruti", "fact", file=(BytesIO(b"audio"), "clip.wav"))
+        self.assertEqual(result.status_code, 200)
+        self.assertIn("1960", result.json["transcript"])
+        self.assertEqual(result.json["claims"][0]["text"], "Humans first landed on the Moon in 1960")
+        self.assertEqual(result.json["claims"][0]["verdict"], "Insufficient Evidence")
+
     @patch("url_input.extract_article")
     @patch("main.check_facts")
     def test_address_only_and_flagged_links(self, facts, extract):
@@ -114,8 +214,39 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(extract.call_args.kwargs["language"], "1")
         self.assertEqual(extract.call_args.args[1], "audio/webm")
 
+    @patch("scam_checker._context")
+    @patch("fact_checker._get_clients")
+    def test_shruti_keeps_ambiguous_whisper_transcript_without_scoring_the_question(self, clients, scam_ai):
+        transcript = ("never share your OTP or bank password with anyone. "
+                      "But where else keeps promising guaranteed investment returns?")
+        with patch("web_app.extract_attachment", return_value=("audio", transcript)):
+            result = self.post("shruti", file=(BytesIO(b"audio"), "warning.wav"))
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["transcript"], transcript)
+        self.assertEqual(result.json["scam"]["score"], 0)
+        self.assertIn("Investment", result.json["scam"]["referenced_categories"])
+        self.assertEqual(result.json["requests"], 0)
+        clients.assert_not_called()
+        scam_ai.assert_not_called()
+
     def test_invalid_media(self):
         for tool, name in [("granth", "empty.pdf"), ("shruti", "x.wav"), ("drishti", "x.jpg")]:
             result = self.post(tool, file=(BytesIO(b"unreadable"), name))
             self.assertEqual(result.status_code, 400)
             self.assertIn("error", result.json)
+
+    @patch("av.AudioResampler")
+    @patch("av.open")
+    def test_audio_duration_limit_counts_resampler_flush(self, opened, resample):
+        from audio_input import _decode_audio
+        import numpy as np
+        container = opened.return_value.__enter__.return_value
+        container.streams.audio = [object()]
+        frame = object()
+        container.decode.return_value = iter([frame])
+        normal = SimpleNamespace(samples=16000, to_ndarray=lambda: np.zeros(16000))
+        tail = SimpleNamespace(samples=1, to_ndarray=lambda: np.zeros(1))
+        resample.return_value.resample.side_effect = [[normal], [tail]]
+        with self.assertRaisesRegex(ValueError, "Audio duration exceeded"):
+            _decode_audio(Path("fixture.wav"), max_seconds=1)
+        self.assertEqual([call.args[0] for call in resample.return_value.resample.call_args_list], [frame, None])

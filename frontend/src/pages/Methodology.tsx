@@ -24,10 +24,10 @@ const verdicts=[
 ]
 
 const technology=[
-  ['Extraction','Tesseract for image text, Whisper for audio transcription, PyMuPDF for document text, and Trafilatura or Beautiful Soup for webpages.'],
+  ['Extraction','Tesseract reads English image text and supports Hindi with the Hindi language data installed. Whisper can transcribe Hindi, English or automatically detected speech. PyMuPDF reads selectable PDF text. Trafilatura or Beautiful Soup extract article text.'],
   ['Scam screening','Local rules distinguish direct requests from quoted warnings and flag suspicious links.'],
   ['Discovery','Tavily finds relevant sources for individual claims.'],
-  ['Assessment','Gemini helps identify and assess claims against the available source material.'],
+  ['Assessment','Gemini helps identify claims in context and assess them against retrieved evidence. Optional local language inference (NLI) compares selected passages with claims when enabled on the server.'],
 ]
 const extraction=['Vachan uses the submitted text.','Drishti reads image text with OCR.','Shruti transcribes speech.','Granth extracts PDF text.','Sutra extracts article content.']
 
@@ -46,7 +46,7 @@ function Pipeline(){
   },[])
   return <section className="pipeline-section" id="pipeline" tabIndex={-1} aria-labelledby="pipeline-heading" data-editorial-reveal>
     <p className="section-label">Workflow</p><h2 id="pipeline-heading">The verification pipeline.</h2>
-    <p className="editorial-lead">Choose local scam screening, online fact-checking or both. A genuine announcement can still be used to request a fraudulent payment.</p>
+    <p className="editorial-lead">Fact-check investigates claims against published evidence. Scam-check screens for warning signs with local rules. Combined presents both findings. Quick prioritizes up to three claims, while Deep investigates up to ten and can make follow-up searches.</p>
     <div ref={region} className="pipeline-layout">
       <aside className="pipeline-guide">
         <div className="pipeline-art" data-stage={active} aria-hidden="true">
@@ -93,7 +93,8 @@ export function Methodology({navigate}:{navigate:Navigate}){
       <p className="section-label">Limitations</p>
       <div><h2>What a report can tell you.</h2>
         <p>OCR and transcription can misread content. Scanned pages can be unreadable, and some websites restrict access. Sources can change, evidence can be incomplete, and context can change the interpretation of a claim.</p>
-        <p>These modes assess factual claims in the content. Media authenticity, security and document provenance require separate investigations.</p></div>
+        <p>Fact-check evaluates the claims it can extract. Scam-check scores observed patterns and distinguishes quoted warnings from active requests. Confirm sender identity and media authenticity independently.</p>
+        <p>Review the exact contents of a summary or full report before copying or downloading it. Full reports can include the submitted material, extracted text and cited passages.</p></div>
     </section>
     <EditorialClose navigate={navigate} title="Bring your own source."/>
   </Editorial>

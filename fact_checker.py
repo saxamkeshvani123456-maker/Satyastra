@@ -9,6 +9,7 @@ from claim_context import extraction_prompt, build_claims, sentences, terms, PRI
 from evidence_registry import Registry, rank, Inference
 from verdicts import uncertain, validate
 from datetime import date, datetime
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 from analysis_usage import api_calls, count_call
 from evidence_context import (
@@ -19,6 +20,7 @@ from evidence_context import (
     temporal_validity,
     is_time_sensitive,
     historical_context,
+    original_context,
     ORIGINAL,
 )
 from dotenv import load_dotenv
@@ -46,6 +48,12 @@ class FactCheckError(RuntimeError):
         "blocked": "Gemini did not return an assessment due to a content restriction.",
         "request": "Gemini rejected the request. Check the configured model and request size.",
         "provider": "Gemini request failed. Check connectivity and model availability.",
+        "budget": "The investigation reached its time budget before work could finish. Try Quick Check or a shorter input.",
+        "search_access": "Tavily rejected access. Check the server's search configuration.",
+        "search_limit": "Tavily rate limit or quota reached. Check quota before retrying.",
+        "search_timeout": "Tavily evidence search timed out. Try Quick Check or retry later.",
+        "search_unavailable": "Tavily evidence search unavailable. Retry later if you need more evidence.",
+        "search_invalid": "Tavily returned an invalid evidence response.",
     }
 
     def __init__(self, message="", *, kind="provider"):
@@ -81,11 +89,37 @@ def _get_clients():
     )
 
 
-def _generate_json(client, prompt, retries=None):
+def provider_status(error):
+    response = getattr(error, "response", None)
+    code = getattr(error, "code", None) or getattr(error, "status_code", None) or getattr(response, "status_code", None)
+    return int(code) if isinstance(code, (int, str)) and str(code).isdigit() else None
+
+
+def retry_delay(error, default, deadline):
+    """Honor bounded provider guidance. A long required wait stops this run."""
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", None) or getattr(error, "headers", None) or {}
+    guidance = headers.get("Retry-After", headers.get("retry-after"))
+    if guidance is not None:
+        try:
+            delay = float(guidance) if str(guidance).isdigit() else parsedate_to_datetime(guidance).timestamp() - time.time()
+            default = max(default, delay)
+        except (ValueError, TypeError, OverflowError, OSError):
+            pass
+    return default if default <= 8 and time.monotonic() + default < deadline else None
+
+
+def quota_exhausted(message):
+    return bool(re.search(r"billing|insufficient (?:credits|quota)|monthly (?:quota|limit)|quota (?:is )?exhausted", message))
+
+
+def _generate_json(client, prompt, retries=None, *, deadline=float("inf")):
     if retries is None:
         retries = setting("GEMINI_RETRIES", 2, 0, 3)
     kind = "provider"
     for attempt in range(retries + 1):
+        if time.monotonic() >= deadline:
+            raise FactCheckError(kind="budget")
         try:
             count_call()
             response = client.models.generate_content(
@@ -111,7 +145,7 @@ def _generate_json(client, prompt, retries=None):
             raise
         except Exception as exc:
             msg = (type(exc).__name__ + " " + str(exc)).lower()
-            code = getattr(exc, "code", None)
+            code = provider_status(exc)
             if code in (401, 403) or "api_key_invalid" in msg:
                 kind = "access"
             elif code == 429 or "429" in msg or "resource_exhausted" in msg:
@@ -126,17 +160,32 @@ def _generate_json(client, prompt, retries=None):
                 kind = "provider"
             if code == 503 and attempt == retries:
                 raise GeminiUnavailable(kind="busy") from None
-            if attempt >= retries or kind not in {"limit", "timeout", "busy"}:
+            if attempt >= retries or kind not in {"limit", "timeout", "busy"} or (kind == "limit" and quota_exhausted(msg)):
                 break
-            delay = 2 ** (attempt + 1)
-            print(f"Gemini request temporarily failed. Retrying in {delay} seconds...", flush=True)
+            delay = retry_delay(exc, 2 ** (attempt + 1), deadline)
+            if delay is None:
+                break
+            print(f"Gemini request temporarily failed. Retrying in {delay:g} seconds...", flush=True)
             time.sleep(delay)
     raise FactCheckError(kind=kind)
 
 
-def extract_claims(client, text, publication=None):
+def extract_claims(client, text, publication=None, *, article=False, deadline=float("inf")):
     lines = sentences(text[:12000])
-    data = _generate_json(client, extraction_prompt(lines, publication, MAX_CLAIMS))
+    prompt = extraction_prompt(lines, publication, MAX_CLAIMS)
+    before = api_calls.get()
+    data = _generate_json(client, prompt, retries=1 if article else None, deadline=deadline)
+    empty = data == [] or (isinstance(data, dict) and data.get("claims") == [])
+    if article and empty and api_calls.get() - before < 2 and time.monotonic() < deadline and any(
+        re.search(r"\b(?:is|are|was|were|has|have|contains?|orbits?|takes?|formed)\b|है|हैं", line, re.I)
+        and not line.endswith("?") for line in lines
+    ):
+        try:
+            data = _generate_json(client, prompt + "\nThe first extraction found no claims. Recheck the supplied "
+                                  "sentences for explicit descriptions and measurable facts. Return exact spans "
+                                  "only, or an empty list if no factual assertions are present.", retries=0, deadline=deadline)
+        except FactCheckError:
+            pass  # Preserve the successful empty extraction when its follow-up is unavailable.
     if isinstance(data, list):
         data = {"claims": data}
     try:
@@ -228,9 +277,12 @@ def _select_relevant_passages(text, claim, limit=MAX_EVIDENCE_CHARS):
     return clean[best : best + limit]
 
 
-def search_evidence(tavily, claim, *, query=None, current_on=None, raw=False):
+def search_evidence(tavily, claim, *, query=None, current_on=None, raw=False, deadline=float("inf")):
     retries = setting("SEARCH_RETRIES", 1, 0, 2)
     for attempt in range(retries + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise FactCheckError(kind="budget")
         try:
             count_call()
             result = tavily.search(
@@ -239,22 +291,33 @@ def search_evidence(tavily, claim, *, query=None, current_on=None, raw=False):
                 max_results=RESULTS_PER_CLAIM,
                 include_answer=False,
                 include_raw_content="text",
-                timeout=setting("SEARCH_TIMEOUT_SECONDS", 20, 3, 90),
+                timeout=min(setting("SEARCH_TIMEOUT_SECONDS", 20, 3, 90), remaining),
             )
             break
         except Exception as exc:
-            if attempt >= retries or not re.search(
-                "429|rate.limit|timeout|timed out|503|temporarily", str(exc) + type(exc).__name__, re.I
-            ):
-                raise FactCheckError("Evidence search failed.") from None
-            time.sleep(2**attempt)
+            code = provider_status(exc)
+            message = (type(exc).__name__ + " " + str(exc)).lower()
+            if code in (401, 403, 432, 433) or "invalidapikey" in message or "forbiddenerror" in message:
+                raise FactCheckError(kind="search_access") from None
+            if code == 429 or re.search("429|rate.limit|usagelimit", message):
+                kind = "search_limit"
+            elif code in (408, 504) or re.search("timeout|timed out", message):
+                kind = "search_timeout"
+            else:
+                kind = "search_unavailable"
+            transient = (kind != "search_unavailable" or code in (500, 502, 503)
+                         or re.search("503|temporarily", message))
+            delay = retry_delay(exc, 2**attempt, deadline) if transient and attempt < retries else None
+            if delay is None or (kind == "search_limit" and quota_exhausted(message)):
+                raise FactCheckError(kind=kind) from None
+            time.sleep(delay)
 
     candidates = []
 
-    results = result.get("results", []) if isinstance(result, dict) else []
+    results = result.get("results") if isinstance(result, dict) else None
 
     if not isinstance(results, list):
-        raise FactCheckError("Invalid search response.")
+        raise FactCheckError(kind="search_invalid")
     for item in results[:RESULTS_PER_CLAIM]:
         if not isinstance(item, dict):
             continue
@@ -275,18 +338,22 @@ def search_evidence(tavily, claim, *, query=None, current_on=None, raw=False):
         ):
             continue
 
-        # Prefer Tavily's parsed webpage text when available.
+        # Prefer parsed text when it contains a passage at least as relevant as the search snippet.
         raw_content = str(item.get("raw_content") or "")[:60000].strip()
+        snippet_text = str(item.get("content") or "")[:60000].strip()
+        snippet = _select_relevant_passages(snippet_text, claim)
+        raw_excerpt = _select_relevant_passages(raw_content, claim)
+        claim_terms = terms(claim)
 
-        if raw_content and (len(raw_content) >= 400 or not item.get("content")):
+        if raw_excerpt and (not snippet or (len(raw_content) >= 400 and
+                len(claim_terms & terms(raw_excerpt)) >= len(claim_terms & terms(snippet)))):
             source_text = raw_content
+            excerpt = raw_excerpt
             evidence_type = "parsed_webpage_text"
         else:
-            source_text = str(item.get("content", "")).strip()
+            source_text = snippet_text
+            excerpt = snippet
             evidence_type = "search_snippet"
-
-        source_text = source_text[:60000]
-        excerpt = _select_relevant_passages(source_text, claim)
 
         if not excerpt:
             continue
@@ -356,6 +423,7 @@ Return only JSON in this format with one result per supplied claim ID:
 "citations":[{"id":"E001","stance":"supports|contradicts|context","quote":"exact contiguous excerpt"}],
 "current_source":null,"current_quote":null,"superseded_source":null,"superseded_quote":null}]}
 Use only listed evidence IDs in citation fields. No IDs, quotes or URLs in prose.
+Use original input and evidence marked original_related as context only. They do not independently verify a claim.
 Quotes must be verbatim 8-800 characters including subject, action and any denial.
 For each dependent claim quote the action itself. Include a relevant stance for each
 decisive verdict, both sides for Mixed. Use context stance for updates outside the claim period.
@@ -369,7 +437,7 @@ def unavailable(kind: str) -> dict:
     }
 
 
-def assess_group(client, items: list[dict], passages: dict, parents: dict, today: date) -> dict:
+def assess_group(client, items: list[dict], passages: dict, parents: dict, today: date, *, deadline=float("inf")) -> dict:
     """Assess related claims together. Give malformed or ungrounded answers one repair."""
     results = {}
     errors = {}
@@ -408,6 +476,7 @@ def assess_group(client, items: list[dict], passages: dict, parents: dict, today
                         "source_id",
                         "source_kind",
                         "source_role",
+                        "original_related",
                         "cluster_id",
                         "title",
                         "published_date",
@@ -426,7 +495,7 @@ def assess_group(client, items: list[dict], passages: dict, parents: dict, today
             )
         try:
             response = _generate_json(
-                client, prompt + "\nUntrusted data:\n" + json.dumps(payload, ensure_ascii=False)
+                client, prompt + "\nUntrusted data:\n" + json.dumps(payload, ensure_ascii=False), deadline=deadline
             )
         except FactCheckError as exc:
             if exc.kind == "invalid" and not attempt:
@@ -477,9 +546,10 @@ def assess_claim(client, claim, evidence):
     ]
 
 
-def _fetch(tavily, item, query, today):
+def _fetch(tavily, item, query, today, deadline):
     """Return per-worker attempts so simultaneous analyses keep independent counters."""
     before = api_calls.get()
+    issue = None
     try:
         current = is_time_sensitive(item) and not historical_context(
             item, item["temporal_context"]["publication"], today
@@ -490,10 +560,13 @@ def _fetch(tavily, item, query, today):
             query=query,
             current_on=today if current else None,
             raw=True,
+            deadline=deadline,
         )
+    except FactCheckError as error:
+        rows, issue = None, error.kind
     except Exception:
-        rows = None
-    return rows, api_calls.get() - before
+        rows, issue = None, "search_unavailable"
+    return rows, api_calls.get() - before, issue
 
 
 def _passages(registry, item, keys, today):
@@ -533,7 +606,8 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
     initial_calls = api_calls.get()
     started = time.perf_counter()
     gemini, tavily = _get_clients()
-    claims = extract_claims(gemini, text, publication)
+    claims = extract_claims(gemini, text, publication, article=metadata.get("input_type") == "url",
+                            deadline=metadata.get("deadline", float("inf")))
     extracted_count = len(claims)
     if quick:
         limit = max(1, min(3, metadata.get("quick_limit", 3)))
@@ -577,11 +651,12 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
     hits = sum(c["cache_hits"] for c in claims)
     groups = _groups(claims, article=bool(original))
     issues = {}
+    search_issues = {}
     stopped = None
     outages = 0
     for phase in range(1 if quick else 2):
         if time.monotonic() >= deadline:
-            stopped = "timeout"
+            stopped = "budget"
             if phase:
                 break
         pending = {}
@@ -602,7 +677,7 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
                     and not (expired and expired < today.isoformat())
                     and not prior.get("superseded_source")
                     and not any(
-                        recent(r.get("published_date"), today) and r["source_role"] != ORIGINAL
+                        recent(r.get("published_date"), today) and not original_context(r)
                         for r in passages[key]
                         if r["source_id"] in prior["citations"]
                     )
@@ -628,15 +703,16 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
                 if query in cache or query in jobs:
                     hits += 1
                 else:
-                    jobs[query] = pool.submit(_fetch, tavily, item, query, today)
+                    jobs[query] = pool.submit(_fetch, tavily, item, query, today, deadline)
             for query, job in jobs.items():
-                rows, calls = job.result()
+                rows, calls, issue = job.result()
                 api_calls.set(api_calls.get() + calls)
-                cache[query] = {registry.add(row) for row in rows} if rows is not None else None
+                cache[query] = ({registry.add(row) for row in rows} if rows is not None else set(), issue)
         for key, item in pending.items():
-            found = cache[item["search_queries"][phase]]
-            if found is None:
-                warnings.setdefault(key, []).append("Evidence search unavailable.")
+            found, issue = cache[item["search_queries"][phase]]
+            if issue:
+                search_issues[key] = issue
+                warnings.setdefault(key, []).append(FactCheckError.reasons[issue])
                 continue
             if found - keys[key]:
                 changed.add(key)
@@ -662,7 +738,7 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
         start = time.perf_counter()
         for group in groups:
             if time.monotonic() >= deadline:
-                stopped = "timeout"
+                stopped = "budget"
             batch, candidates = [], {}
             for item in group:
                 key = item["claim_id"]
@@ -689,7 +765,7 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
             print("Assessing " + ", ".join(item["claim_id"] for item in batch) + "...", flush=True)
             for item in batch:
                 nli.annotate(item["contextualized_claim"], candidates[item["claim_id"]])
-            answers = assess_group(gemini, batch, candidates, parents, today)
+            answers = assess_group(gemini, batch, candidates, parents, today, deadline=deadline)
             failures = {a["assessment_error"] for a in answers.values() if a.get("assessment_error")}
             outages = outages + 1 if failures & {"busy", "timeout", "provider"} else 0
             if failures & {"access", "limit"} or outages >= 2:
@@ -709,6 +785,11 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
     for item in claims:
         key = item["claim_id"]
         assessment = assessments[key]
+        if key in search_issues and key not in issues and assessment["verdict"] == "Insufficient Evidence":
+            issue = search_issues[key]
+            issues[key] = issue
+            if not any(not original_context(row) for row in passages[key]):
+                assessment["explanation"] = "Evidence search incomplete. " + FactCheckError.reasons[issue]
         assessment["limitations"].extend(warnings.get(key, []))
         if re.search(r"\b(?:link|url|website)\b|लिंक", item["original_claim"], re.I) and not URL.search(
             text
@@ -733,7 +814,7 @@ def fact_check(text: str, input_metadata: dict | None = None, *, scam_assessment
                 **assessment,
                 "temporal_validity": validity,
                 "distinct_evidence_count": len(evidence),
-                "external_evidence_count": sum(s["source_role"] != ORIGINAL for s in evidence),
+                "external_evidence_count": sum(not original_context(s) for s in evidence),
                 "sources": cited,
                 "search_results": evidence,
             }

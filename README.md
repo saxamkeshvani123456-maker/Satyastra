@@ -24,6 +24,17 @@ python web_app.py
 
 Open [Satyastra on localhost](http://127.0.0.1:8000/). After the first build, run just `python web_app.py` to start again. Rebuild after frontend changes. For live editing, keep the Python server running and use `npm run dev --prefix frontend` in a second terminal. Vite proxies `/api` to the local Python server.
 
+On Windows, use the launcher from the repository root in two PowerShell terminals. It checks ports before launching, uses the existing `.venv`, and preserves the configured Tesseract path. If a port is occupied, stop the intended server with `Ctrl+C` in its own terminal before relaunching. The launcher never stops processes on your behalf.
+
+```powershell
+# Terminal 1
+.\Start-Satyastra.ps1 -Component Backend
+# Terminal 2
+.\Start-Satyastra.ps1 -Component Frontend
+```
+
+Open `http://localhost:5173/` for development. Build React and start only the backend to use the bundled app on port 8000.
+
 Choose **Start Verification**, pick a tool and select **Run analysis**. Examples use the same pipeline as your own inputs.
 
 - **Combined** runs both checks. If a provider is unavailable, the report keeps completed findings and identifies the missing assessment.
@@ -40,7 +51,7 @@ Choose **Start Verification**, pick a tool and select **Run analysis**. Examples
 
 The Flask app binds to loopback for local use. It serves the built React app and accepts same-origin submissions at `POST /api/verify`. Keep it off public tunnels. It accepts two simultaneous checks. **Stop waiting** dismisses a pending response. Work already started on the server may still use API quota.
 
-Files go to the local Python server when you submit, and temporary copies are removed after extraction. Browser downloads and clipboard copies include your submitted content, unlike the CLI's default saved summaries. Keep private information out of online checks. The web app does not write to `reports/`. Optional Supabase storage follows the same `STORE_ANALYSIS_SUPABASE` and `PUBLIC_FACT_EXPORT` settings as the CLI. Keep local keys in the root `.env` and Docker secrets in the ignored `.env.production` file.
+Files go to the local Python server when you submit, and temporary copies are removed after extraction. **Share report** opens a preview of the summary or full investigation. The default summary includes check settings and aggregate findings. Full exports can include submitted material, extracted text and cited passages. Keep private information out of online checks. The web app does not write to `reports/`. Optional Supabase storage follows the same `STORE_ANALYSIS_SUPABASE` and `PUBLIC_FACT_EXPORT` settings as the CLI. Keep local keys in the root `.env` and Docker secrets in the ignored `.env.production` file.
 
 For an end-to-end test with a running server, install Chromium with `npx playwright install chromium` from the frontend directory and run `node smoke.mjs` there. This exercises all five tools in scam mode, downloads, and mobile layouts. It needs Tesseract and Whisper.
 
